@@ -1,3 +1,5 @@
+import type { EnterLocation } from '$lib/enter-location.mjs';
+
 const groups = [
  {
   name: 'Scope',
@@ -77,7 +79,7 @@ export type Entry = {
  parentId: number | null;
  interest: string;
  tags: string[];
- location: string;
+ location: EnterLocation;
  notes: string;
 };
 

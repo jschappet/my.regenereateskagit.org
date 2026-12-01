@@ -158,7 +158,7 @@ export function previewApi(){
   }
   if(action==='work'&&req.method==='POST'){
    const existing=work.find(w=>w.id===body.event_id);if(existing)return respond(existing);
-   const entry={id:body.event_id,timestamp:body.occurred_at.replace(/Z$/,''),recorded_at:new Date().toISOString().slice(0,-1),notes:body.description,quantity_value:body.hours??1,quantity_unit:body.hours?'hours':'count',to_entity:documentId,from_entity:uid(700),details:{revision_id:body.revision_id,document_id:documentId}};work.push(entry);return respond(entry);
+   const entry={id:body.event_id,timestamp:body.occurred_at.replace(/Z$/,''),recorded_at:new Date().toISOString().slice(0,-1),notes:body.description,quantity_value:body.hours??1,quantity_unit:body.hours?'hours':'count',to_entity:documentId,from_entity:uid(700),details:{revision_id:body.revision_id,document_id:documentId,activity:body.activity,details:body.details}};work.push(entry);return respond(entry);
   }
   if(action==='work')return respond(work.filter(w=>w.to_entity===documentId));
   if(action==='work.md'){const entries=work.filter(w=>w.to_entity===documentId);return respond(`---\ntype: work_log\ndocument_id: ${documentId}\nentries: ${JSON.stringify(entries)}\n---\n\n# Work log\n\n${entries.map(w=>`## ${w.timestamp}\n\n${w.notes}`).join('\n\n')}`,200,'text/markdown');}

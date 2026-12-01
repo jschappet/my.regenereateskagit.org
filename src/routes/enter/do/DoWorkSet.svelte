@@ -1,6 +1,7 @@
 <script lang="ts">
  import { goto } from '$app/navigation';
  import { tick } from 'svelte';
+ import EnterLocationWidget from '$lib/EnterLocationWidget.svelte';
  import TagEditor from '$lib/TagEditor.svelte';
  import type { Draft } from '$lib/types';
  import { ApiError, message } from '$lib/workspace';
@@ -143,7 +144,8 @@
   <form on:submit|preventDefault={save}>
    <label>Enter name <input bind:this={nameField} bind:value={pending.interest} required disabled={saving} /></label>
    <TagEditor bind:tags={pending.tags} disabled={saving} />
-   <label>Location <input bind:value={pending.location} disabled={saving} /></label>
+   <p>Location</p>
+   <EnterLocationWidget bind:location={pending.location} disabled={saving} />
    <label>Notes <textarea rows="3" bind:value={pending.notes} disabled={saving}></textarea></label>
    {#if error}<p class="alert" role="alert">{error}</p>{/if}
    <div class="row wrap">

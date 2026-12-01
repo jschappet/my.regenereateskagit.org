@@ -5,7 +5,7 @@
  import {sourceDocument} from '$lib/experiment-source.mjs';
  let mobile=false,sidebarCollapsed=false,logoutError='';
  let mounted = false, bootstrapped = false;
- const navigation=[{path:'/',label:'My workspace',icon:'home'},{path:'/feed/',label:'Feed',icon:'clock'},{path:'/todos/',label:'Todo list',icon:'check'},{path:'/enter/',label:'Enter Workspaces',icon:'library'},{path:'/library/',label:'My library',icon:'library'},{path:'/connections/',label:'Connections',icon:'graph'},{path:'/exports/',label:'Take your work',icon:'download'}];
+ const navigation=[{path:'/',label:'My workspace',icon:'home'},{path:'/feed/',label:'Feed',icon:'clock'},{path:'/todos/',label:'Todo list',icon:'check'},{path:'/timesheet/',label:'Timesheet',icon:'clock'},{path:'/enter/',label:'Enter Workspaces',icon:'library'},{path:'/library/',label:'My library',icon:'library'},{path:'/connections/',label:'Connections',icon:'graph'},{path:'/exports/',label:'Take your work',icon:'download'}];
  $: tagPreview = $page.url.pathname === '/tag-widget/';
  $: standalonePage = tagPreview || $page.url.pathname.startsWith('/enter/');
  onMount(() => { mounted = true; });
