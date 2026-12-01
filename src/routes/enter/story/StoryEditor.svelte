@@ -8,6 +8,7 @@
  export let tree: WorkspaceTree;
  export let commit: WorkCommit;
  export let initialMarkdown: string;
+ export let reference: string;
 
  let markdown = initialMarkdown;
  let savedMarkdown = commit.storyMarkdown;
@@ -47,25 +48,38 @@
 </div>
 {#if error}<p class="alert" role="alert">{error}</p>{/if}
 
-<div class="panel">
- <p id="story-help">Use the saved commit as a starting point. Edit the story in your own words.</p>
- <div class="row wrap story-views" role="group" aria-label="Story view">
-  <button type="button" class="button" class:primary={!preview} aria-pressed={!preview} on:click={() => { preview = false; }}>Edit</button>
-  <button type="button" class="button" class:primary={preview} aria-pressed={preview} on:click={() => { preview = true; }}>Preview</button>
- </div>
- {#if preview}
-  <div class="invitation-body story-preview" role="region" aria-label="Story preview">
-   {@html renderMarkdown(markdown)}
+<div class="story-layout">
+ <div class="panel">
+  <p id="story-help">Use the questions to get started, then replace them with your story.</p>
+  <div class="row wrap story-views" role="group" aria-label="Story view">
+   <button type="button" class="button" class:primary={!preview} aria-pressed={!preview} on:click={() => { preview = false; }}>Edit</button>
+   <button type="button" class="button" class:primary={preview} aria-pressed={preview} on:click={() => { preview = true; }}>Preview</button>
   </div>
- {:else}
-  <label for="story">Story (Markdown)</label>
-  <textarea id="story" aria-describedby="story-help" rows="22" bind:value={markdown}></textarea>
- {/if}
+  {#if preview}
+   <div class="invitation-body story-preview" role="region" aria-label="Story preview">
+    {@html renderMarkdown(markdown)}
+   </div>
+  {:else}
+   <label for="story">Story (Markdown)</label>
+   <textarea id="story" aria-describedby="story-help" rows="22" bind:value={markdown}></textarea>
+  {/if}
+ </div>
+ <aside class="panel commit-reference invitation-body" aria-labelledby="commit-reference-title">
+  <h2 id="commit-reference-title">Saved commit</h2>
+  {@html renderMarkdown(reference)}
+ </aside>
 </div>
 
 <style>
  .story-actions, .story-views { margin-bottom: 1rem; }
  .story-actions p { margin: 0; }
+ .story-layout { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); align-items: start; gap: 1rem; }
+ .commit-reference { overflow-wrap: anywhere; }
+ .commit-reference h2 { margin-top: 0; }
+ .commit-reference :global(img) { display: block; max-width: 100%; max-height: 14rem; object-fit: contain; border-radius: 6px; }
  .story-preview :global(img) { display: block; max-width: 100%; max-height: 32rem; object-fit: contain; border-radius: 6px; }
  textarea { font-family: ui-monospace, monospace; }
+ @media (max-width: 720px) {
+  .story-layout { grid-template-columns: minmax(0, 1fr); }
+ }
 </style>
