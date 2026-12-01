@@ -3,7 +3,7 @@
  import StoryEditor from './StoryEditor.svelte';
  import { message } from '$lib/workspace';
  import { openWorkspace } from '../workspaces';
- import { storyTemplate } from './story-template';
+ import { commitReference, storyTemplate } from './story-template';
 
  $: workspaceId = $page.url.searchParams.get('workspace');
  $: commitId = $page.url.searchParams.get('commit');
@@ -18,8 +18,9 @@
   const { draft, tree } = await openWorkspace(workspace);
   const commit = tree.commits?.find(item => item.id === id);
   if (!commit) throw new Error('This saved commit could not be found.');
-  const markdown = commit.storyMarkdown ?? storyTemplate(draft.title, tree, commit, origin);
-  return { draft, tree, commit, markdown };
+  const markdown = commit.storyMarkdown ?? storyTemplate;
+  const reference = commitReference(draft.title, tree, commit, origin);
+  return { draft, tree, commit, markdown, reference };
  }
 </script>
 
@@ -34,7 +35,7 @@
   <p role="status">Loading story template…</p>
  {:then result}
   {#key source}
-   <StoryEditor draft={result.draft} tree={result.tree} commit={result.commit} initialMarkdown={result.markdown} />
+   <StoryEditor draft={result.draft} tree={result.tree} commit={result.commit} initialMarkdown={result.markdown} reference={result.reference} />
   {/key}
  {:catch error}
   <p class="alert" role="alert">{message(error)}</p>
