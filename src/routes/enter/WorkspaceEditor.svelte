@@ -1,5 +1,6 @@
 <script lang="ts">
  import { tick } from 'svelte';
+ import EnterLocationWidget from '$lib/EnterLocationWidget.svelte';
  import TagEditor from '$lib/TagEditor.svelte';
  import EnterTree from './EnterTree.svelte';
  import type { Draft } from '$lib/types';
@@ -30,9 +31,22 @@
  $: trashEntries = entries.filter(entry => trashed.has(entry.id));
  $: visibleEntries = getVisibleEntries(entries, trashed);
  $: visibleIds = new Set(visibleEntries.map(entry => entry.id));
+ $: completedIds = getCompletedIds(initialTree.commits);
 
  $: snapshot = JSON.stringify({ ...initialTree, entries, trashedIds });
  $: dirty = snapshot !== savedSnapshot;
+
+ function getCompletedIds(commits: WorkspaceTree['commits']) {
+  const completed = new Set<number>();
+  const ordered = [...(commits ?? [])].sort((a, b) => Date.parse(a.savedAt) - Date.parse(b.savedAt));
+  for (const commit of ordered) {
+   for (const result of commit.results) {
+    if (result.status === 'done') completed.add(result.entryId);
+    if (result.status === 'postponed') completed.delete(result.entryId);
+   }
+  }
+  return completed;
+ }
 
  function selectEntry(id: number) {
   activeId = id;
@@ -131,7 +145,7 @@
  </header>
 
  <div class="panel inline-tree" hidden={!visibleEntries.length} inert={saving}>
-  <EnterTree entries={visibleEntries} {activeId} select={selectEntry} editActive>
+  <EnterTree entries={visibleEntries} {activeId} {completedIds} select={selectEntry} editActive>
     <section class="enter-card" class:collapsed={!expanded} aria-label="Enter details">
      <div class="active-title">
       {#if editingName}
@@ -144,6 +158,7 @@
         <button type="button" class="enter-disclosure" aria-expanded={expanded} aria-controls="active-enter-details" on:click={() => { expanded = !expanded; }}>
          <span aria-hidden="true">{expanded ? '▾' : '▸'}</span>
          {entries[activeIndex].interest.trim() || 'Untitled Enter'}
+         {#if completedIds.has(activeId)}<span class="enter-completed">Done</span>{/if}
         </button>
         <button type="button" class="icon-button edit-name" aria-label="Edit Enter name" title="Edit Enter name" bind:this={editNameButton} on:click={editName}>
          <span aria-hidden="true">✎</span>
@@ -173,8 +188,8 @@
         </div>
        </div>
        <div class="field">
-        <label for="location">Location</label>
-        <input id="location" type="text" bind:value={entries[activeIndex].location}>
+        <span>Location</span>
+        {#key activeId}<EnterLocationWidget bind:location={entries[activeIndex].location} disabled={saving} />{/key}
        </div>
        <div class="field">
         <label for="notes">Notes</label>
@@ -230,7 +245,7 @@
 
  <dialog class="modal" bind:this={tree} aria-labelledby="tree-heading">
   <h2 id="tree-heading">Enter tree</h2>
-  <EnterTree entries={visibleEntries} {activeId} select={(id) => { selectEntry(id); tree.close(); }} />
+  <EnterTree entries={visibleEntries} {activeId} {completedIds} select={(id) => { selectEntry(id); tree.close(); }} />
   <button type="button" class="button" on:click={() => tree.close()}>Close</button>
  </dialog>
 </main>
@@ -273,6 +288,17 @@
  .enter-name { padding: .25rem; }
  .enter-name input { min-width: 0; }
  .enter-disclosure { font-weight: 650; }
+ .enter-shell :global(.enter-completed) {
+  display: inline-block;
+  margin-inline-start: .35rem;
+  padding: .1rem .45rem;
+  border-radius: 1rem;
+  background: #dcebdc;
+  color: #234b31;
+  font-size: .8rem;
+  font-weight: 650;
+  vertical-align: middle;
+ }
  .edit-name { flex: none; font-size: 1.1rem; }
 
  .enter-actions, .interest-details { margin-top: 1rem; }

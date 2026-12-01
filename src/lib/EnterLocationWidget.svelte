@@ -1,0 +1,111 @@
+<script lang="ts">
+ import EnterLocationMap from './EnterLocationMap.svelte';
+ import {addressLocation,locationLabel,mapLocation,type EnterLocation} from './enter-location.mjs';
+
+ export let location:EnterLocation='';
+ export let disabled=false;
+
+ let dialog:HTMLDialogElement;
+ let trigger:HTMLButtonElement;
+ let open=false;
+ let mode:'address'|'map'='address';
+ let address='',city='',state='WA';
+ let addressPrecision:'city'|'street'='city';
+ let mapPrecision:'area'|'pin'='area';
+ let latitude:number|undefined,longitude:number|undefined;
+
+ $: selection=mapLocation(latitude,longitude,mapPrecision);
+ $: result=mode==='address'?addressLocation({address,city,state},addressPrecision):selection;
+ $: summary=locationLabel(location);
+
+ function edit(){
+  const saved=typeof location==='string'?null:location;
+  mode=saved?.kind==='map'?'map':'address';
+  address=saved?.kind==='address'?saved.address:'';
+  city=saved?.kind==='address'?saved.city:'';
+  state=saved?.kind==='address'?saved.state:'WA';
+  addressPrecision=saved?.kind==='address'?saved.precision:'city';
+  mapPrecision=saved?.kind==='map'?saved.precision:'area';
+  latitude=saved?.kind==='map'?saved.latitude:undefined;
+  longitude=saved?.kind==='map'?saved.longitude:undefined;
+  open=true;
+  dialog.showModal();
+ }
+
+ function choose(lat:number,lon:number){
+  latitude=Number(lat.toFixed(5));
+  longitude=Number(lon.toFixed(5));
+ }
+
+ function apply(){
+  if (!result) return;
+  location=result;
+  dialog.close();
+ }
+
+ function remove(){
+  location='';
+  dialog.close();
+ }
+</script>
+
+<div class="location-summary" role="group" aria-label="Location">
+ <p>{summary || 'No location saved'}</p>
+ <button bind:this={trigger} type="button" class="button" {disabled} on:click={edit}>{summary?'Edit location':'Add location'}</button>
+</div>
+
+<dialog class="modal location-dialog" aria-label="Set location" bind:this={dialog}
+ on:close={()=>{open=false;trigger.focus();}}
+ on:keydown={event=>{
+  if(event.key==='Enter' && event.target instanceof HTMLInputElement){
+   event.preventDefault();
+   apply();
+  }
+ }}>
+ {#if open}
+  <h2>Set location</h2>
+  <label>Enter location by
+   <select bind:value={mode}><option value="address">Address</option><option value="map">Map pin or coordinates</option></select>
+  </label>
+  {#if mode==='address'}
+   <label>Detail to save
+    <select bind:value={addressPrecision}>
+     <option value="city">City and state</option><option value="street">Street address</option>
+    </select>
+   </label>
+   {#if addressPrecision==='street'}
+    <label>Street address<input type="text" autocomplete="address-line1" bind:value={address}/></label>
+   {/if}
+   <div class="location-fields">
+    <label>City<input type="text" autocomplete="address-level2" bind:value={city}/></label>
+    <label>State or province<input type="text" autocomplete="address-level1" bind:value={state}/></label>
+   </div>
+  {:else}
+   <label>Detail to save
+    <select bind:value={mapPrecision}>
+     <option value="area">Approximate area</option><option value="pin">Exact pin</option>
+    </select>
+   </label>
+   <p class="fine">{mapPrecision==='area'?'Only coordinates rounded to 0.01° are saved, roughly a 1 km grid.':'Pin coordinates are saved to five decimal places.'} Click the Skagit map or enter coordinates below.</p>
+   <EnterLocationMap chosen={selection} {choose}/>
+   <div class="location-fields">
+    <label>Latitude<input type="number" min="-90" max="90" step="any" bind:value={latitude}/></label>
+    <label>Longitude<input type="number" min="-180" max="180" step="any" bind:value={longitude}/></label>
+   </div>
+  {/if}
+  {#if result}<p class="fine" role="status">Will save {locationLabel(result)}</p>{/if}
+  <div class="row wrap">
+   <button type="button" class="button primary" disabled={!result} on:click={apply}>Use location</button>
+   <button type="button" class="button" on:click={()=>dialog.close()}>Cancel</button>
+   {#if summary}<button type="button" class="button" on:click={remove}>Remove location</button>{/if}
+  </div>
+ {/if}
+</dialog>
+
+<style>
+ .location-summary { display:flex; align-items:center; flex-wrap:wrap; gap:.7rem; }
+ .location-summary p { margin:0; overflow-wrap:anywhere; }
+ .location-dialog { width:min(34rem,calc(100% - 2rem)); max-height:calc(100dvh - 2rem); overflow:auto; }
+ .location-dialog h2 { margin-top:0; }
+ .location-fields { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr)); gap:.6rem; }
+</style>
