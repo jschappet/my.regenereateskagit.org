@@ -1,7 +1,7 @@
 <script lang="ts">
  import type { Draft } from '$lib/types';
  import { ApiError, message } from '$lib/workspace';
- import { saveWorkspace, workspaceUrl, type WorkCommit, type WorkspaceTree } from '../workspaces';
+ import { saveWorkspace, workspaceUrl, type CommitResult, type WorkCommit, type WorkspaceTree } from '../workspaces';
  import CommitPhoto from './CommitPhoto.svelte';
 
  export let draft: Draft;
@@ -15,12 +15,34 @@
  let saving = false;
  let uploads = 0;
  let error = '';
+ let dialog: HTMLDialogElement;
+ let pending: CommitResult | null = null;
+
+ $: names = new Map(tree.entries.map(entry => [entry.id, entry.interest.trim() || 'Untitled Enter']));
+ $: startingResult = commit.results.find(result => result.entryId === commit.startingEnterId);
+ $: taskResults = commit.results.filter(result => result.entryId !== commit.startingEnterId);
 
  $: snapshot = JSON.stringify(commit);
  $: dirty = snapshot !== savedSnapshot;
 
  function trackUpload(active: boolean) {
   uploads += active ? 1 : -1;
+ }
+
+ function openDetails(result: CommitResult) {
+  pending = { ...result };
+  dialog.showModal();
+ }
+
+ function applyDetails(event: SubmitEvent) {
+  const status = (event.submitter as HTMLButtonElement | null)?.value;
+  if (!pending || uploads || (status !== 'done' && status !== 'postponed')) return;
+  const updated: CommitResult = { ...pending, status };
+  commit = {
+   ...commit,
+   results: commit.results.map(result => result.entryId === updated.entryId ? updated : result)
+  };
+  dialog.close();
  }
 
  async function save() {
@@ -54,67 +76,112 @@
  }
 </script>
 
-<form on:submit|preventDefault={save}>
- <header>
+<header>
+ <div class="row wrap">
+  <a class="text-link" href={doUrl}>Back to Do</a>
+  <a class="text-link" href={workspaceUrl(workspaceId)}>Enter Workspace</a>
+ </div>
+ <h1>Commit</h1>
+ <div class="row wrap between commit-actions">
+  <p class="fine" role="status">{saving ? 'Saving…' : dirty ? 'Unsaved changes' : 'Saved'}</p>
   <div class="row wrap">
-   <a class="text-link" href={doUrl}>Back to Do</a>
-   <a class="text-link" href={workspaceUrl(workspaceId)}>Enter Workspace</a>
+   {#if !dirty}
+    <a class="button" href={`/enter/story/?${new URLSearchParams({workspace: workspaceId, commit: commit.id})}`}>{commit.storyMarkdown === undefined ? 'Create a story' : 'Open story'}</a>
+   {/if}
+   <button class="button primary" type="button" on:click={save} disabled={saving || uploads > 0 || !dirty}>Save Commit</button>
   </div>
-  <h1>Commit</h1>
-  <div class="row wrap between commit-actions">
-   <p class="fine" role="status">{saving ? 'Saving…' : dirty ? 'Unsaved changes' : 'Saved'}</p>
-   <div class="row wrap">
-    {#if !dirty}
-     <a class="button" href={`/enter/story/?${new URLSearchParams({workspace: workspaceId, commit: commit.id})}`}>{commit.storyMarkdown === undefined ? 'Create a story' : 'Open story'}</a>
-    {/if}
-    <button class="button primary" type="submit" disabled={saving || uploads > 0 || !dirty}>Save Commit</button>
-   </div>
-  </div>
-  {#if error}<p class="alert" role="alert">{error}</p>{/if}
-  <p>{draft.title} · Mark the Enters in your work set as Done or Postponed.</p>
-  <p class="fine">Photos use shareable upload links. Anyone with a photo link may be able to view it.</p>
- </header>
+ </div>
+ {#if error}<p class="alert" role="alert">{error}</p>{/if}
+ <p>{draft.title}</p>
+</header>
 
- {#each commit.results as result (result.entryId)}
-  <fieldset class="panel" disabled={saving}>
-   <legend>{tree.entries.find(entry => entry.id === result.entryId)?.interest.trim() || 'Untitled Enter'}</legend>
-   <div class="row wrap">
-    <label class="status">
-     <input type="radio" name={`status-${result.entryId}`} value="done" bind:group={result.status} />
-     <span class="button small">Done</span>
-    </label>
-    <label class="status">
-     <input type="radio" name={`status-${result.entryId}`} value="postponed" bind:group={result.status} />
-     <span class="button small">Postponed</span>
-    </label>
-   </div>
+{#snippet item(result: CommitResult)}
+ <button class="commit-item" type="button" aria-haspopup="dialog" disabled={saving} on:click={() => openDetails(result)}>
+  <span>{names.get(result.entryId) ?? 'Untitled Enter'}</span>
+  {#if result.status === 'done'}
+   <span class="done"><span aria-hidden="true">✓</span> Done</span>
+  {:else if result.status === 'postponed'}
+   <span>Postponed</span>
+  {:else}
+   <span class="fine">Complete</span>
+  {/if}
+ </button>
+{/snippet}
+
+{#if startingResult}
+ <section class="panel work-set-summary" aria-labelledby="work-set-heading">
+  <h2 id="work-set-heading">Work set summary</h2>
+  <p class="fine">Record the overall time, date, and photos on this item.</p>
+  {@render item(startingResult)}
+ </section>
+{/if}
+
+{#if taskResults.length}
+ <section class="panel" aria-labelledby="task-heading">
+  <h2 id="task-heading">{startingResult ? 'Tasks' : 'Work set tasks'}</h2>
+  {#if startingResult}<p class="fine">Add details to individual tasks as needed.</p>{/if}
+  <ul class="task-list">
+   {#each taskResults as result (result.entryId)}
+    <li>{@render item(result)}</li>
+   {/each}
+  </ul>
+ </section>
+{/if}
+
+<dialog class="modal" bind:this={dialog} aria-labelledby="completion-heading"
+ on:cancel={(event) => { if (uploads) event.preventDefault(); }} on:close={() => { pending = null; }}>
+ {#if pending}
+  <form on:submit|preventDefault={applyDetails}>
+   <h2 id="completion-heading">{names.get(pending.entryId) ?? 'Untitled Enter'}</h2>
    <div class="task-details">
-    <label>Notes (optional) <textarea rows="2" bind:value={result.notes}></textarea></label>
+    <label>Notes (optional) <textarea rows="2" bind:value={pending.notes}></textarea></label>
     <div class="field-grid">
-     <label>Actual time (minutes, optional) <input type="number" min="0" step="1" bind:value={result.actualMinutes} /></label>
-     <label>Date completed (optional) <input type="date" bind:value={result.completedOn} /></label>
+     <label>Time taken (minutes, optional) <input type="number" min="0" step="1" bind:value={pending.actualMinutes} /></label>
+     <label>Date completed (optional) <input type="date" bind:value={pending.completedOn} /></label>
     </div>
     <div class="field-grid">
-     <CommitPhoto label="Before photo (optional)" bind:url={result.beforePhoto} disabled={saving} onUploadChange={trackUpload} />
-     <CommitPhoto label="After photo (optional)" bind:url={result.afterPhoto} disabled={saving} onUploadChange={trackUpload} />
+     <CommitPhoto label="Before photo (optional)" bind:url={pending.beforePhoto} onUploadChange={trackUpload} />
+     <CommitPhoto label="After photo (optional)" bind:url={pending.afterPhoto} onUploadChange={trackUpload} />
     </div>
    </div>
-  </fieldset>
- {/each}
-</form>
+   <p class="fine">Anyone with a photo link may be able to view it.</p>
+   <div class="row wrap">
+    <button type="submit" class="button primary" value="done" disabled={uploads > 0}>Mark Done</button>
+    <button type="submit" class="button" value="postponed" disabled={uploads > 0}>Postpone</button>
+    <button type="button" class="button" disabled={uploads > 0} on:click={() => dialog.close()}>Cancel</button>
+   </div>
+  </form>
+ {/if}
+</dialog>
 
 <style>
- h1 { margin: 0; }
+ h1, h2 { margin: 0; }
  .commit-actions { margin: .5rem 0 1rem; }
  .commit-actions > p { margin: 0; }
- fieldset { margin-bottom: 1rem; }
- legend { font-weight: 700; }
+ .work-set-summary { margin-bottom: 1rem; }
+ .task-list { list-style: none; margin: 0; padding: 0; }
+ .task-list li + li { margin-top: .4rem; }
+ .commit-item {
+  display: flex;
+  width: 100%;
+  justify-content: space-between;
+  align-items: center;
+  gap: .75rem;
+  padding: .6rem .75rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #fffefa;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+ }
+ .commit-item:hover { border-color: var(--green); }
+ .commit-item span:first-child { overflow-wrap: anywhere; }
+ .commit-item > span:last-child { flex-shrink: 0; }
+ .done { color: #234b31; background: #dcebdc; border-radius: 1rem; padding: .1rem .45rem; font-weight: 650; }
+ .task-details { border: 0; padding: 0; min-width: 0; margin: 1rem 0 0; }
  label { margin: 0; }
- .status { position: relative; cursor: pointer; }
- .status input { position: absolute; width: 1px; height: 1px; opacity: 0; }
- .status input:checked + span { background: var(--green); color: white; }
- .status input:focus-visible + span { outline: 2px solid var(--green); outline-offset: 3px; }
  .task-details, .field-grid { display: grid; gap: .75rem; }
- .task-details { margin-top: 1rem; }
- .field-grid { grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); }
+ .field-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); }
 </style>
