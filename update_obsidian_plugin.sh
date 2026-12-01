@@ -1,8 +1,10 @@
-echo "Building Plugin"
-node tools/obsidian/build.mjs
-echo "Remoing Old Plugin"
-rm -rf ~/git/PersonalNotebook/.obsidan/plugins/heron-enter 
-cp -r  ./tools/obsidian/dist/heron-enter ~/git/PersonalNotebook/.obsidian/plugins
-echo "New Plugin Installed"
-ls -altr ~/git/PersonalNotebook/.obsidian/plugins
+#!/bin/sh
+set -eu
 
+plugin_repo="$(cd "$(dirname "$0")/../heron-obsidian" && pwd)"
+plugin_dir="$HOME/git/PersonalNotebook/.obsidian/plugins/heron-enter"
+
+node "$plugin_repo/build.mjs"
+mkdir -p "$plugin_dir"
+cp "$plugin_repo/dist/heron-enter/main.js" "$plugin_repo/dist/heron-enter/manifest.json" "$plugin_dir/"
+echo "Heron Enter installed in $plugin_dir"
