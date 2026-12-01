@@ -1,9 +1,9 @@
 {
   "id": "heron-enter",
   "name": "Heron Enter",
-  "version": "0.1.5",
+  "version": "0.2.0",
   "minAppVersion": "1.5.0",
   "description": "Open and edit Heron Enters in your vault.",
   "author": "Regenerate Skagit",
-  "isDesktopOnly": true
+  "isDesktopOnly": false
 }

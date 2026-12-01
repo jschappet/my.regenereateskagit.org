@@ -1,10 +1,12 @@
 # Heron Enter for Obsidian
 
-Desktop prototype for issue [#13](https://github.com/jschappet/my.regenereateskagit.org/issues/13). It connects directly to my.regenerateskagit.org. The sign-in session stays in memory until Obsidian closes, the plugin unloads, or you sign out.
+Desktop and iPhone test build for issue [#13](https://github.com/jschappet/my.regenereateskagit.org/issues/13). It connects directly to my.regenerateskagit.org. The sign-in session stays in memory until Obsidian closes, the plugin unloads, or you sign out.
 
 ## Build and install
 
 After installing dependencies from the repository root, run `node tools/obsidian/build.mjs` there. Copy `tools/obsidian/dist/heron-enter` into your test vault's `.obsidian/plugins/` directory. Reload Obsidian and enable **Heron Enter** in Community plugins.
+
+For an iCloud vault, copy the built plugin into the same vault’s `.obsidian/plugins/` folder on your Mac. Once it syncs, reopen the vault on iPhone and enable **Heron Enter** in Community plugins. Open the Command palette from the mobile toolbar and sign in separately on the phone. Vault sync copies the notes and plugin files. Use **Save Enter to Heron** to send edits to the website.
 
 ## Use the plugin
 

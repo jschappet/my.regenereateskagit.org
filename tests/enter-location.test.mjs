@@ -2,13 +2,14 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {addressLocation,locationLabel,mapLocation} from '../src/lib/enter-location.mjs';
 
-test('city precision drops the street address before serialization',()=>{
+test('address fields are saved as entered with either publishing precision',()=>{
  const input={address:' 123 Main Street ',city:' Mount Vernon ',state:' WA '};
  const city=addressLocation(input,'city');
- assert.deepEqual(city,{kind:'address',precision:'city',address:'',city:'Mount Vernon',state:'WA'});
- assert.equal(locationLabel(city),'Mount Vernon, WA');
- assert.equal(locationLabel(addressLocation(input,'street')),'123 Main Street, Mount Vernon, WA');
- assert.equal(addressLocation({...input,address:''},'street'),null);
+ assert.deepEqual(city,{kind:'address',precision:'city',...input});
+ assert.deepEqual(addressLocation(input,'street'),{kind:'address',precision:'street',...input});
+ assert.equal(locationLabel(city),'123 Main Street, Mount Vernon, WA');
+ assert.equal(locationLabel(addressLocation({...input,address:''},'city')),'Mount Vernon, WA');
+ assert.equal(addressLocation({...input,address:'  '},'street'),null);
  assert.equal(locationLabel('Existing location note'),'Existing location note');
 });
 

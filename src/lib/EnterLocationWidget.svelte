@@ -21,7 +21,7 @@
  function edit(){
   const saved=typeof location==='string'?null:location;
   mode=saved?.kind==='map'?'map':'address';
-  address=saved?.kind==='address'?saved.address:'';
+  address=typeof location==='string'?location:saved?.kind==='address'?saved.address:'';
   city=saved?.kind==='address'?saved.city:'';
   state=saved?.kind==='address'?saved.state:'WA';
   addressPrecision=saved?.kind==='address'?saved.precision:'city';
@@ -68,18 +68,17 @@
    <select bind:value={mode}><option value="address">Address</option><option value="map">Map pin or coordinates</option></select>
   </label>
   {#if mode==='address'}
-   <label>Detail to save
-    <select bind:value={addressPrecision}>
-     <option value="city">City and state</option><option value="street">Street address</option>
-    </select>
-   </label>
-   {#if addressPrecision==='street'}
-    <label>Street address<input type="text" autocomplete="address-line1" bind:value={address}/></label>
-   {/if}
+   <label>Street address{addressPrecision==='city'?' (optional)':''}<input type="text" autocomplete="address-line1" bind:value={address}/></label>
    <div class="location-fields">
     <label>City<input type="text" autocomplete="address-level2" bind:value={city}/></label>
     <label>State or province<input type="text" autocomplete="address-level1" bind:value={state}/></label>
    </div>
+   <label>Preferred publishing precision
+    <select bind:value={addressPrecision}>
+     <option value="city">City and state</option><option value="street">Street address</option>
+    </select>
+   </label>
+   <p class="fine">The full address you enter is saved with this preference.</p>
   {:else}
    <label>Detail to save
     <select bind:value={mapPrecision}>

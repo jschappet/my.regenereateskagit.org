@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { commitMarkdown, enterChanges, enterProperties, enterSlug, hasEnterConflict, findEnter, readTree, updateDetails, visibleEntries, workspaceOutline } from './heron.mjs';
+import { HeronSession, commitMarkdown, enterChanges, enterProperties, enterSlug, hasEnterConflict, findEnter, readTree, updateDetails, visibleEntries, workspaceOutline } from './heron.mjs';
 
 const tree = {
   version: 1,
@@ -78,4 +78,35 @@ test('a saved commit renders its Enter links, results, and Story', () => {
   assert.match(markdown, /\[Recipe\]\(\.\.\/recipe\.md\)/);
   assert.match(markdown, /Status: Done\nTime spent: 0 minutes\n\nMade it\./);
   assert.match(markdown, /## Story\n\nDinner was ready\./);
+});
+
+test('Obsidian transport passes the session cookie and revision on save', async () => {
+  const calls = [];
+  const json = value => ({ status: 200, headers: { 'Content-Type': 'application/json' }, text: JSON.stringify(value) });
+  const session = new HeronSession(async request => {
+    calls.push(request);
+    switch (new URL(request.url).pathname) {
+      case '/api/auth/login':
+        return { ...json({}), headers: { 'Set-Cookie': 'revillage_session=test%3D; Secure; HttpOnly' } };
+      case '/api/config/capabilities':
+        return json([
+          { key: 'profile_json', method: 'GET', url: '/profile' },
+          { key: 'content_update', method: 'PUT', url: '/drafts/{id}' },
+        ]);
+      case '/profile':
+        return json({ authenticated: true });
+      case '/drafts/1':
+        return { status: 401, headers: {}, text: 'Session expired' };
+      default:
+        throw new Error('Unexpected request');
+    }
+  });
+  await session.login('test user', 'test password');
+  assert.equal(calls[0].body, 'username=test+user&password=test+password');
+  assert.equal(calls[2].headers.cookie, 'revillage_session=test%3D');
+  await assert.rejects(session.save({ ...draft, id: 1, revision: { revision_id: 'rev' } }, 1, { notes: 'Updated' }),
+    { status: 401 });
+  assert.equal(calls[3].headers['if-match'], '"rev"');
+  assert.equal(calls[3].headers.cookie, 'revillage_session=test%3D');
+  assert.equal(session.signedIn, false);
 });

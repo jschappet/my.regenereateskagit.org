@@ -1,4 +1,4 @@
-import { Modal, Notice, Plugin, SuggestModal, parseYaml, stringifyYaml } from 'obsidian';
+import { Modal, Notice, Plugin, SuggestModal, parseYaml, requestUrl, stringifyYaml } from 'obsidian';
 import { HeronSession, commitMarkdown, enterChanges, enterProperties, enterSlug, findEnter, hasEnterConflict, markdownLabel, origin, readTree, visibleEntries, workspaceOutline } from './heron.mjs';
 
 const folder = 'Heron Enters';
@@ -89,7 +89,7 @@ function choose(app, placeholder, items, label, onChoose) {
 }
 
 export default class HeronEnterPlugin extends Plugin {
-  session = new HeronSession();
+  session = new HeronSession(requestUrl);
   busy = false;
 
   onload() {

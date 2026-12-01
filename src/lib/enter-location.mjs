@@ -6,11 +6,8 @@
 
 /** @returns {AddressLocation | null} */
 export function addressLocation({address, city, state}, precision) {
- const result = {
-  kind: 'address', precision, address: precision === 'street' ? address.trim() : '',
-  city: city.trim(), state: state.trim(),
- };
- return result.city && result.state && (precision === 'city' || result.address) ? result : null;
+ if (!city.trim() || !state.trim() || (precision === 'street' && !address.trim())) return null;
+ return {kind:'address', precision, address, city, state};
 }
 
 /** @returns {MapLocation | null} */
@@ -24,7 +21,7 @@ export function mapLocation(latitude, longitude, precision) {
 /** @param {EnterLocation} location */
 export function locationLabel(location) {
  if (typeof location === 'string') return location.trim();
- if (location.kind === 'address') return [location.address, location.city, location.state].filter(Boolean).join(', ');
+ if (location.kind === 'address') return [location.address, location.city, location.state].map(part => part.trim()).filter(Boolean).join(', ');
  const digits = location.precision === 'area' ? 2 : 5;
  const point = [location.latitude, location.longitude].map(coordinate => coordinate.toFixed(digits)).join(', ');
  return (location.precision === 'area' ? 'Approximate area' : 'Map pin') + ' · ' + point;
