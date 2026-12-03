@@ -5,6 +5,7 @@
  import EnterStatusBadge from './EnterStatusBadge.svelte';
  import { canDo, enterStatuses } from './entry-status';
  import EnterTree from './EnterTree.svelte';
+ import { moveDestinations } from './move-entry';
  import type { Draft } from '$lib/types';
  import { ApiError, message } from '$lib/workspace';
  import type { Entry } from './sample-tree';
@@ -19,7 +20,10 @@
  let savedSnapshot = JSON.stringify(initialTree);
  let saving = false;
  let activeId = getVisibleEntries(entries, new Set(trashedIds))[0]?.id ?? 0;
- let trashStatus = '';
+ let actionStatus = '';
+ let moveDialog: HTMLDialogElement;
+ let moveButton: HTMLButtonElement;
+ let destinationId: number | null | undefined;
  let trashSummary: HTMLElement;
  let storageError = '';
  let tree: HTMLDialogElement;
@@ -34,6 +38,7 @@
  $: visibleEntries = getVisibleEntries(entries, trashed);
  $: visibleIds = new Set(visibleEntries.map(entry => entry.id));
  $: canStartDo = visibleIds.has(activeId) && canDo(entries[activeIndex]);
+ $: destinations = moveDestinations(visibleEntries, activeId);
  $: workByEntry = groupWork(initialTree.commits);
 
  $: snapshot = JSON.stringify({ ...initialTree, entries, trashedIds });
@@ -84,13 +89,29 @@
   void editName();
  }
 
+ function openMove() {
+  destinationId = undefined;
+  moveDialog.showModal();
+ }
+
+ async function moveEntry() {
+  const destination = destinations.find(item => item.id === destinationId);
+  if (saving || !destination) return;
+  const entry = entries[activeIndex];
+  entries = [...entries.filter(item => item.id !== entry.id), { ...entry, parentId: destination.id }];
+  actionStatus = `Moved “${entry.interest.trim() || 'Untitled Enter'}” to ${destination.label}.`;
+  moveDialog.close();
+  await tick();
+  moveButton?.focus();
+ }
+
  async function moveToTrash() {
   const entry = entries[activeIndex];
   trashedIds = [...trashedIds, entry.id];
   const remaining = getVisibleEntries(entries, new Set(trashedIds));
   const next = remaining.find(candidate => candidate.id === entry.parentId) ?? remaining[0];
   if (next) selectEntry(next.id);
-  trashStatus = `Moved “${entry.interest.trim() || 'Untitled Enter'}” to Trash.`;
+  actionStatus = `Moved “${entry.interest.trim() || 'Untitled Enter'}” to Trash.`;
   await tick();
   trashSummary.focus();
  }
@@ -98,7 +119,7 @@
  function restoreEntry(entry: Entry) {
   trashedIds = trashedIds.filter(id => id !== entry.id);
   if (!visibleEntries.length) selectEntry(entry.id);
-  trashStatus = `Restored “${entry.interest.trim() || 'Untitled Enter'}”.`;
+  actionStatus = `Restored “${entry.interest.trim() || 'Untitled Enter'}”.`;
   trashSummary.focus();
  }
 
@@ -183,6 +204,7 @@
           <li><button type="button" class="button" on:click={() => { menu.open = false; tree.showModal(); }}>See Tree</button></li>
          </ul>
         </details>
+        <button type="button" class="button" bind:this={moveButton} disabled={!destinations.length} on:click={openMove}>Move Enter</button>
         <button type="button" class="button" on:click={moveToTrash}>Move to Trash</button>
        </div>
 
@@ -262,7 +284,25 @@
    <p>Trash is empty.</p>
   {/if}
  </details>
- <p role="status">{trashStatus}</p>
+ <p role="status">{actionStatus}</p>
+
+ <dialog class="modal" bind:this={moveDialog} aria-labelledby="move-heading">
+  <h2 id="move-heading">Move Enter</h2>
+  <p>{entries[activeIndex]?.interest.trim() || 'Untitled Enter'}</p>
+  <form on:submit|preventDefault={moveEntry}>
+   <label for="move-destination">Move under</label>
+   <select id="move-destination" bind:value={destinationId}>
+    <option value={undefined} disabled>Choose a destination</option>
+    {#each destinations as destination (destination.id)}
+     <option value={destination.id}>{destination.label}</option>
+    {/each}
+   </select>
+   <div class="row wrap move-actions">
+    <button type="submit" class="button primary" disabled={destinationId === undefined}>Move</button>
+    <button type="button" class="button" on:click={() => moveDialog.close()}>Cancel</button>
+   </div>
+  </form>
+ </dialog>
 
  <dialog class="modal" bind:this={tree} aria-labelledby="tree-heading">
   <h2 id="tree-heading">Enter tree</h2>
@@ -273,6 +313,8 @@
 
 <style>
  h1 { margin: 0; }
+ #move-destination { max-width: 100%; }
+ .move-actions { margin-top: 1rem; }
  .workspace-actions, .workspace-buttons, .enter-name {
   display: flex;
   align-items: center;
