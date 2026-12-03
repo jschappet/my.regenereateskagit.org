@@ -1,9 +1,13 @@
 <script lang="ts">
- export let entries: { id: number; parentId: number | null; interest: string }[];
+ import EnterStatusBadge from './EnterStatusBadge.svelte';
+ import type { Entry } from './sample-tree';
+ import type { Snippet } from 'svelte';
+
+ export let entries: Entry[];
+ export let committedWork: Snippet<[number]> | undefined = undefined;
  export let activeId: number;
- export let completedIds: ReadonlySet<number>;
  export let select: (id: number) => void;
- export let editActive = false;
+ export let editEntry: Snippet | undefined = undefined;
  export let parentId: number | null = null;
 
  $: children = entries.filter(entry => entry.parentId === parentId);
@@ -13,19 +17,18 @@
  <ul class="enter-tree">
   {#each children as entry (entry.id)}
    <li>
-    {#if editActive && activeId === entry.id}
-     <slot />
+    {#if editEntry && activeId === entry.id}
+     {@render editEntry()}
     {:else}
      <div class="enter-tree-title">
       <button type="button" class="text-button" aria-current={activeId === entry.id ? 'true' : undefined} on:click={() => select(entry.id)}>
        {entry.interest.trim() || 'Untitled Enter'}
-       {#if completedIds.has(entry.id)}<span class="enter-completed">Done</span>{/if}
+       <EnterStatusBadge status={entry.status} />
       </button>
      </div>
     {/if}
-    <svelte:self {entries} {activeId} {completedIds} {select} {editActive} parentId={entry.id}>
-     <slot />
-    </svelte:self>
+    {@render committedWork?.(entry.id)}
+    <svelte:self {entries} {activeId} {committedWork} {select} {editEntry} parentId={entry.id} />
    </li>
   {/each}
  </ul>
