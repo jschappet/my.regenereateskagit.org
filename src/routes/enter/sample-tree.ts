@@ -1,5 +1,7 @@
 import type { EnterLocation } from '$lib/enter-location.mjs';
 
+import type { EnterStatus } from './entry-status';
+
 const groups = [
  {
   name: 'Scope',
@@ -78,6 +80,7 @@ export type Entry = {
  id: number;
  parentId: number | null;
  interest: string;
+ status: EnterStatus;
  tags: string[];
  location: EnterLocation;
  notes: string;
@@ -88,7 +91,7 @@ export function createSampleTree(): Entry[] {
 
  function append(interest: string, parentId: number | null) {
   const id = entries.length + 1;
-  entries.push({ id, parentId, interest, tags: [], location: '', notes: '' });
+  entries.push({ id, parentId, interest, status: 'Active', tags: [], location: '', notes: '' });
   return id;
  }
 

@@ -1,4 +1,6 @@
 <script lang="ts">
+ import EnterStatusBadge from '../EnterStatusBadge.svelte';
+ import { canDo } from '../entry-status';
  import type { Entry } from '../sample-tree';
 
  export let entries: Entry[];
@@ -18,8 +20,8 @@
    <li>
     <div class="entry-row" class:start={entry.id === selectedId}>
      <label>
-      <input type="checkbox" value={entry.id} checked={checkedIds.has(entry.id)} on:change={(event) => toggleBranch(entry.id, event.currentTarget.checked)} />
-      <span>{entry.interest.trim() || 'Untitled Enter'}</span>
+      <input type="checkbox" value={entry.id} disabled={!canDo(entry)} checked={checkedIds.has(entry.id)} on:change={(event) => toggleBranch(entry.id, event.currentTarget.checked)} />
+      <span class="entry-title">{entry.interest.trim() || 'Untitled Enter'} <EnterStatusBadge status={entry.status} /></span>
      </label>
      <div class="row wrap">
       <button type="button" class="button small" aria-label={`Edit ${entry.interest.trim() || 'Untitled Enter'}`} on:click={() => editEntry(entry)}>Edit</button>
@@ -38,5 +40,6 @@
  label { display: flex; align-items: flex-start; gap: .6rem; margin: 0; padding: .45rem; font-size: 1rem; cursor: pointer; }
  input { flex: none; width: 1rem; margin: .25rem 0 0; }
  .entry-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .35rem; padding: .25rem; }
+ .entry-title { min-width: 0; overflow-wrap: anywhere; }
  .start { background: #e9eddf; }
 </style>

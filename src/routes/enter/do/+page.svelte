@@ -1,6 +1,7 @@
 <script lang="ts">
  import { page } from '$app/stores';
  import { message } from '$lib/workspace';
+ import { canDo } from '../entry-status';
  import DoWorkSet from './DoWorkSet.svelte';
  import { getVisibleEntries, openWorkspace, workspaceUrl } from '../workspaces';
 
@@ -14,6 +15,7 @@
   const entries = getVisibleEntries(tree.entries, new Set(tree.trashedIds));
   const selected = entries.find(entry => entry.id === start);
   if (!selected) throw new Error('The starting Enter is no longer in this workspace.');
+  if (!canDo(selected)) throw new Error('Closed and Completed Enters cannot start Do.');
   return { draft, tree, selectedId: selected.id };
  }
 </script>

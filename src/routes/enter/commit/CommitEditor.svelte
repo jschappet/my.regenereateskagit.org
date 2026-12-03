@@ -2,6 +2,7 @@
  import type { Draft } from '$lib/types';
  import { ApiError, message } from '$lib/workspace';
  import { saveWorkspace, workspaceUrl, type CommitResult, type WorkCommit, type WorkspaceTree } from '../workspaces';
+ import { applyCommitStatuses } from '../entry-status';
  import CommitPhoto from './CommitPhoto.svelte';
 
  export let draft: Draft;
@@ -11,6 +12,7 @@
  const workspaceId = draft.revision.document_id;
  const doUrl = `/enter/do/?${new URLSearchParams({workspace: workspaceId, enter: String(initialCommit.startingEnterId)})}`;
  let commit = structuredClone(initialCommit);
+ let savedCommit = initialCommit;
  let savedSnapshot = initialCommit.savedAt ? JSON.stringify(initialCommit) : '';
  let saving = false;
  let uploads = 0;
@@ -55,6 +57,7 @@
   const commits = tree.commits ?? [];
   const nextTree = {
    ...tree,
+   entries: applyCommitStatuses(tree.entries, updated, savedCommit),
    commits: commits.some(item => item.id === commit.id)
     ? commits.map(item => item.id === commit.id ? updated : item)
     : [...commits, updated]
@@ -65,6 +68,7 @@
    draft = await saveWorkspace(draft.title, nextTree, draft, workspaceId);
    tree = nextTree;
    commit = updated;
+   savedCommit = updated;
    savedSnapshot = JSON.stringify(updated);
   } catch (cause) {
    error = cause instanceof ApiError && cause.status === 409

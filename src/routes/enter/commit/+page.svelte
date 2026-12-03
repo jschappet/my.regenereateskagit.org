@@ -2,6 +2,7 @@
  import { page } from '$app/stores';
  import { message } from '$lib/workspace';
  import { getVisibleEntries, openWorkspace, type WorkCommit } from '../workspaces';
+ import { canDo, getBranch } from '../entry-status';
  import CommitEditor from './CommitEditor.svelte';
 
  $: params = $page.url.searchParams;
@@ -19,8 +20,8 @@
   const entries = getVisibleEntries(tree.entries, new Set(tree.trashedIds));
   const startingEnterId = Number(params.get('enter'));
   const ids = new Set(params.getAll('item').map(Number));
-  const workSet = entries.filter(entry => ids.has(entry.id));
-  if (!entries.some(entry => entry.id === startingEnterId) || !workSet.length || workSet.length !== ids.size) {
+  const workSet = getBranch(entries, startingEnterId).filter(entry => ids.has(entry.id) && canDo(entry));
+  if (!canDo(entries.find(entry => entry.id === startingEnterId)) || !workSet.length || workSet.length !== ids.size) {
    throw new Error('The work set has changed. Return to Do and choose the Enters again.');
   }
 

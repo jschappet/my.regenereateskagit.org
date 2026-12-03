@@ -2,11 +2,13 @@
  import { tick } from 'svelte';
  import EnterLocationWidget from '$lib/EnterLocationWidget.svelte';
  import TagEditor from '$lib/TagEditor.svelte';
+ import EnterStatusBadge from './EnterStatusBadge.svelte';
+ import { canDo, enterStatuses } from './entry-status';
  import EnterTree from './EnterTree.svelte';
  import type { Draft } from '$lib/types';
  import { ApiError, message } from '$lib/workspace';
  import type { Entry } from './sample-tree';
- import { getVisibleEntries, saveWorkspace, type WorkspaceTree } from './workspaces';
+ import { getVisibleEntries, saveWorkspace, type CommitResult, type WorkCommit, type WorkspaceTree } from './workspaces';
 
  export let draft: Draft;
  export let initialTree: WorkspaceTree;
@@ -31,21 +33,24 @@
  $: trashEntries = entries.filter(entry => trashed.has(entry.id));
  $: visibleEntries = getVisibleEntries(entries, trashed);
  $: visibleIds = new Set(visibleEntries.map(entry => entry.id));
- $: completedIds = getCompletedIds(initialTree.commits);
+ $: canStartDo = visibleIds.has(activeId) && canDo(entries[activeIndex]);
+ $: workByEntry = groupWork(initialTree.commits);
 
  $: snapshot = JSON.stringify({ ...initialTree, entries, trashedIds });
  $: dirty = snapshot !== savedSnapshot;
 
- function getCompletedIds(commits: WorkspaceTree['commits']) {
-  const completed = new Set<number>();
-  const ordered = [...(commits ?? [])].sort((a, b) => Date.parse(a.savedAt) - Date.parse(b.savedAt));
-  for (const commit of ordered) {
-   for (const result of commit.results) {
-    if (result.status === 'done') completed.add(result.entryId);
-    if (result.status === 'postponed') completed.delete(result.entryId);
+ function groupWork(commits: WorkspaceTree['commits']) {
+  const work = new Map<number, { commit: WorkCommit; result?: CommitResult }[]>();
+  for (const commit of [...(commits ?? [])].sort((a, b) => Date.parse(b.savedAt) - Date.parse(a.savedAt))) {
+   const results = new Map<number, CommitResult | undefined>(commit.results.map(result => [result.entryId, result]));
+   if (!results.has(commit.startingEnterId)) results.set(commit.startingEnterId, undefined);
+   for (const [id, result] of results) {
+    const history = work.get(id) ?? [];
+    history.push({ commit, result });
+    work.set(id, history);
    }
   }
-  return completed;
+  return work;
  }
 
  function selectEntry(id: number) {
@@ -71,7 +76,7 @@
   const position = activeIndex + 1;
   entries = [
    ...entries.slice(0, position),
-   { id, parentId, interest: '', tags: [], location: '', notes: '' },
+   { id, parentId, interest: '', status: 'Active', tags: [], location: '', notes: '' },
    ...entries.slice(position)
   ];
   menu.open = false;
@@ -98,6 +103,7 @@
  }
 
  function startDo(id: number) {
+  if (!canStartDo) return;
   void save(`/enter/do/?workspace=${encodeURIComponent(workspaceId)}&enter=${id}`);
  }
 
@@ -137,7 +143,7 @@
   <div class="workspace-actions">
    <p class="fine" role="status">{saving ? 'Saving…' : dirty ? 'Unsaved changes' : 'Saved'}</p>
    <div class="workspace-buttons">
-    <button type="button" class="button primary" disabled={saving || !visibleIds.has(activeId)} on:click={() => startDo(activeId)}>DO</button>
+    <button type="button" class="button primary" disabled={saving || !canStartDo} on:click={() => startDo(activeId)}>DO</button>
     <button type="button" class="button" disabled={saving || !dirty} on:click={() => save()}>Save</button>
     <button type="button" class="button" disabled={saving} on:click={closeWorkspace}>Close</button>
    </div>
@@ -145,59 +151,67 @@
  </header>
 
  <div class="panel inline-tree" hidden={!visibleEntries.length} inert={saving}>
-  <EnterTree entries={visibleEntries} {activeId} {completedIds} select={selectEntry} editActive>
-    <section class="enter-card" class:collapsed={!expanded} aria-label="Enter details">
-     <div class="active-title">
-      {#if editingName}
-       <form class="enter-name" on:submit|preventDefault={finishNameEdit}>
-        <input aria-label="Enter name" type="text" bind:this={interestInput} bind:value={entries[activeIndex].interest}>
-        <button type="submit" class="button">OK</button>
-       </form>
-      {:else}
-       <div class="enter-name">
-        <button type="button" class="enter-disclosure" aria-expanded={expanded} aria-controls="active-enter-details" on:click={() => { expanded = !expanded; }}>
-         <span aria-hidden="true">{expanded ? '▾' : '▸'}</span>
-         {entries[activeIndex].interest.trim() || 'Untitled Enter'}
-         {#if completedIds.has(activeId)}<span class="enter-completed">Done</span>{/if}
-        </button>
-        <button type="button" class="icon-button edit-name" aria-label="Edit Enter name" title="Edit Enter name" bind:this={editNameButton} on:click={editName}>
-         <span aria-hidden="true">✎</span>
-        </button>
-       </div>
-      {/if}
-     </div>
-     <div id="active-enter-details" hidden={!expanded}>
-      <div class="row wrap enter-actions">
-       <details class="add-more" bind:this={menu}>
-        <summary class="button">Add More</summary>
-        <ul>
-         <li><button type="button" class="button" on:click={() => addEntry(activeId)}>Add Baby</button></li>
-         <li><button type="button" class="button" on:click={() => addEntry(entries[activeIndex].parentId)}>Add Peer</button></li>
-         <li><button type="button" class="button" on:click={() => { menu.open = false; tree.showModal(); }}>See Tree</button></li>
-        </ul>
-       </details>
-       <button type="button" class="button" on:click={moveToTrash}>Move to Trash</button>
+  <EnterTree entries={visibleEntries} {activeId} {committedWork} select={selectEntry}>
+   {#snippet editEntry()}
+     <section class="enter-card" class:collapsed={!expanded} aria-label="Enter details">
+      <div class="active-title">
+       {#if editingName}
+        <form class="enter-name" on:submit|preventDefault={finishNameEdit}>
+         <input aria-label="Enter name" type="text" bind:this={interestInput} bind:value={entries[activeIndex].interest}>
+         <button type="submit" class="button">OK</button>
+        </form>
+       {:else}
+        <div class="enter-name">
+         <button type="button" class="enter-disclosure" aria-expanded={expanded} aria-controls="active-enter-details" on:click={() => { expanded = !expanded; }}>
+          <span aria-hidden="true">{expanded ? '▾' : '▸'}</span>
+          {entries[activeIndex].interest.trim() || 'Untitled Enter'}
+          <EnterStatusBadge status={entries[activeIndex].status} />
+         </button>
+         <button type="button" class="icon-button edit-name" aria-label="Edit Enter name" title="Edit Enter name" bind:this={editNameButton} on:click={editName}>
+          <span aria-hidden="true">✎</span>
+         </button>
+        </div>
+       {/if}
       </div>
+      <div id="active-enter-details" hidden={!expanded}>
+       <div class="row wrap enter-actions">
+        <details class="add-more" bind:this={menu}>
+         <summary class="button">Add More</summary>
+         <ul>
+          <li><button type="button" class="button" on:click={() => addEntry(activeId)}>Add Baby</button></li>
+          <li><button type="button" class="button" on:click={() => addEntry(entries[activeIndex].parentId)}>Add Peer</button></li>
+          <li><button type="button" class="button" on:click={() => { menu.open = false; tree.showModal(); }}>See Tree</button></li>
+         </ul>
+        </details>
+        <button type="button" class="button" on:click={moveToTrash}>Move to Trash</button>
+       </div>
 
-      <div class="interest-details" role="group" aria-labelledby="details-heading">
-       <h2 id="details-heading">Details</h2>
-       <div class="field">
-        <span id="enter-tags">Tags</span>
-        <div role="group" aria-labelledby="enter-tags">
-         <TagEditor bind:tags={entries[activeIndex].tags} />
+       <div class="interest-details" role="group" aria-labelledby="details-heading">
+        <h2 id="details-heading">Details</h2>
+        <div class="field">
+         <label for="enter-status">Status</label>
+         <select id="enter-status" bind:value={entries[activeIndex].status}>
+          {#each enterStatuses as status}<option value={status}>{status}</option>{/each}
+         </select>
+        </div>
+        <div class="field">
+         <span id="enter-tags">Tags</span>
+         <div role="group" aria-labelledby="enter-tags">
+          <TagEditor bind:tags={entries[activeIndex].tags} />
+         </div>
+        </div>
+        <div class="field">
+         <span>Location</span>
+         {#key activeId}<EnterLocationWidget bind:location={entries[activeIndex].location} disabled={saving} />{/key}
+        </div>
+        <div class="field">
+         <label for="notes">Notes</label>
+         <textarea id="notes" rows="3" bind:value={entries[activeIndex].notes}></textarea>
         </div>
        </div>
-       <div class="field">
-        <span>Location</span>
-        {#key activeId}<EnterLocationWidget bind:location={entries[activeIndex].location} disabled={saving} />{/key}
-       </div>
-       <div class="field">
-        <label for="notes">Notes</label>
-        <textarea id="notes" rows="3" bind:value={entries[activeIndex].notes}></textarea>
-       </div>
       </div>
-     </div>
-    </section>
+     </section>
+   {/snippet}
   </EnterTree>
  </div>
 
@@ -206,21 +220,26 @@
  {/if}
  {#if storageError}<p class="alert" role="alert">{storageError}</p>{/if}
 
- {#if initialTree.commits?.length}
-  <details class="panel trash">
-   <summary>Saved commits ({initialTree.commits.length})</summary>
-   <ul>
-    {#each [...initialTree.commits].reverse() as commit (commit.id)}
-     <li>
-      <a class="text-link" href={`/enter/commit/?workspace=${encodeURIComponent(workspaceId)}&commit=${encodeURIComponent(commit.id)}`}>
-       {entries.find(entry => entry.id === commit.startingEnterId)?.interest.trim() || 'Untitled Enter'}
-      </a>
-      <small>{new Date(commit.savedAt).toLocaleString()}</small>
-     </li>
-    {/each}
-   </ul>
-  </details>
- {/if}
+ {#snippet committedWork(entryId: number)}
+  {@const history = workByEntry.get(entryId)}
+  {#if history?.length}
+   <details class="committed-work">
+    <summary>Committed work ({history.length})</summary>
+    <ul>
+     {#each history as { commit, result } (commit.id)}
+      <li>
+       <a class="text-link" href={`/enter/commit/?${new URLSearchParams({workspace: workspaceId, commit: commit.id})}`}>
+        {new Date(commit.savedAt).toLocaleString()}
+       </a>
+       {#if result?.status === 'done'}<small>Completed</small>{/if}
+       {#if result?.status === 'postponed'}<small>Postponed</small>{/if}
+       {#if result?.notes}<p>{result.notes}</p>{/if}
+      </li>
+     {/each}
+    </ul>
+   </details>
+  {/if}
+ {/snippet}
 
  <details class="panel trash" inert={saving}>
   <summary bind:this={trashSummary}>Trash ({trashEntries.length})</summary>
@@ -229,11 +248,13 @@
     {#each trashEntries as entry (entry.id)}
      <li>
       <span>{entry.interest.trim() || 'Untitled Enter'}</span>
+      <EnterStatusBadge status={entry.status} />
       {#if entry.parentId !== null && !visibleIds.has(entry.parentId)}
        <small>Restore its parent first.</small>
       {:else}
        <button type="button" class="button" on:click={() => restoreEntry(entry)}>Restore</button>
       {/if}
+      {@render committedWork(entry.id)}
      </li>
     {/each}
    </ul>
@@ -245,7 +266,7 @@
 
  <dialog class="modal" bind:this={tree} aria-labelledby="tree-heading">
   <h2 id="tree-heading">Enter tree</h2>
-  <EnterTree entries={visibleEntries} {activeId} {completedIds} select={(id) => { selectEntry(id); tree.close(); }} />
+  <EnterTree entries={visibleEntries} {activeId} select={(id) => { selectEntry(id); tree.close(); }} />
   <button type="button" class="button" on:click={() => tree.close()}>Close</button>
  </dialog>
 </main>
@@ -288,17 +309,11 @@
  .enter-name { padding: .25rem; }
  .enter-name input { min-width: 0; }
  .enter-disclosure { font-weight: 650; }
- .enter-shell :global(.enter-completed) {
-  display: inline-block;
-  margin-inline-start: .35rem;
-  padding: .1rem .45rem;
-  border-radius: 1rem;
-  background: #dcebdc;
-  color: #234b31;
-  font-size: .8rem;
-  font-weight: 650;
-  vertical-align: middle;
- }
+ .committed-work { margin: .25rem .45rem .5rem; overflow-wrap: anywhere; }
+ .committed-work summary { cursor: pointer; }
+ .committed-work ul { padding-inline-start: 1.25rem; }
+ .committed-work small { margin-inline-start: .35rem; }
+ .committed-work p { margin: .25rem 0; }
  .edit-name { flex: none; font-size: 1.1rem; }
 
  .enter-actions, .interest-details { margin-top: 1rem; }

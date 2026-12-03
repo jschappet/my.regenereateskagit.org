@@ -7,6 +7,7 @@
  import { ApiError, message } from '$lib/workspace';
  import type { Entry } from '../sample-tree';
  import { getVisibleEntries, saveWorkspace, type WorkspaceTree } from '../workspaces';
+ import { canDo, enterStatuses, getBranch, getDoEntries } from '../entry-status';
  import WorkSet from './WorkSet.svelte';
 
  export let draft: Draft;
@@ -23,37 +24,28 @@
  let startDate = '';
  let endDate = '';
  let estimatedMinutes: number | undefined;
- let checkedIds = new Set(branchIds(getVisibleEntries(tree.entries, new Set(tree.trashedIds)), selectedId));
+ let checkedIds = new Set(getWorkBranch(tree, selectedId).filter(canDo).map(entry => entry.id));
 
- $: entries = getVisibleEntries(tree.entries, new Set(tree.trashedIds));
+ $: entries = getWorkBranch(tree, selectedId);
  $: selected = entries.find(entry => entry.id === selectedId);
+ $: displayEntries = getDoEntries(entries);
+ $: canCommit = canDo(selected) && checkedIds.size > 0 && !saving;
 
- function branchIds(visible: Entry[], rootId: number) {
-  const children = new Map<number, number[]>();
-  for (const entry of visible) {
-   if (entry.parentId === null) continue;
-   const siblings = children.get(entry.parentId) ?? [];
-   siblings.push(entry.id);
-   children.set(entry.parentId, siblings);
-  }
-  const ids = [rootId];
-  for (const id of ids) {
-   for (const child of children.get(id) ?? []) ids.push(child);
-  }
-  return ids;
+ function getWorkBranch(workspace: WorkspaceTree, id: number) {
+  return getBranch(getVisibleEntries(workspace.entries, new Set(workspace.trashedIds)), id);
  }
 
  function toggleBranch(id: number, checked: boolean) {
   const next = new Set(checkedIds);
-  for (const branchId of branchIds(entries, id)) {
-   if (checked) next.add(branchId);
-   else next.delete(branchId);
+  for (const entry of getBranch(entries, id)) {
+   if (checked && canDo(entry)) next.add(entry.id);
+   else next.delete(entry.id);
   }
   checkedIds = next;
  }
 
  function goToCommit() {
-  if (!checkedIds.size || saving) return;
+  if (!canCommit) return;
   const params = new URLSearchParams({
    workspace: draft.revision.document_id,
    enter: String(selectedId),
@@ -79,13 +71,14 @@
  }
 
  function editEntry(entry: Entry) {
-  void openEditor({ ...entry, tags: [...entry.tags] }, 'Edit Enter');
+  const original = entries.find(item => item.id === entry.id);
+  if (original) void openEditor({ ...original, tags: [...original.tags] }, 'Edit Enter');
  }
 
  function addChild(parent: Entry) {
   const id = Math.max(...tree.entries.map(entry => entry.id)) + 1;
   void openEditor(
-   { id, parentId: parent.id, interest: '', tags: [], location: '', notes: '' },
+   { id, parentId: parent.id, interest: '', status: 'Active', tags: [], location: '', notes: '' },
    `Add Baby to ${parent.interest.trim() || 'Untitled Enter'}`
   );
  }
@@ -103,7 +96,11 @@
   try {
    draft = await saveWorkspace(draft.title, updated, draft, draft.revision.document_id);
    tree = updated;
-   if (!existing && entry.parentId !== null && checkedIds.has(entry.parentId)) {
+   if (!canDo(entry)) {
+    const next = new Set(checkedIds);
+    next.delete(entry.id);
+    checkedIds = next;
+   } else if (!existing && entry.parentId !== null && checkedIds.has(entry.parentId)) {
     checkedIds = new Set([...checkedIds, entry.id]);
    }
    dialog.close();
@@ -119,13 +116,17 @@
 </script>
 
 <div class="do-actions">
- <button class="button primary" type="submit" form="do-timing" disabled={!checkedIds.size || saving}>Commit</button>
+ <button class="button primary" type="submit" form="do-timing" disabled={!canCommit}>Commit</button>
 </div>
-<p>{draft.title} · Starting Enter <strong>{selected?.interest.trim() || 'Untitled Enter'}</strong></p>
-<fieldset class="panel">
- <legend>Choose your work set</legend>
- <WorkSet {entries} {selectedId} {checkedIds} {toggleBranch} {editEntry} {addChild} />
-</fieldset>
+{#if selected && canDo(selected)}
+ <p>{draft.title} · Starting Enter <strong>{selected.interest.trim() || 'Untitled Enter'}</strong></p>
+ <fieldset class="panel">
+  <legend>Choose your work set</legend>
+  <WorkSet entries={displayEntries} parentId={selected.parentId} {selectedId} {checkedIds} {toggleBranch} {editEntry} {addChild} />
+ </fieldset>
+{:else}
+ <p role="status">Choose an eligible starting Enter in the workspace to continue.</p>
+{/if}
 <p role="status">{status}</p>
 <form id="do-timing" on:submit|preventDefault={goToCommit}>
  <fieldset class="panel">
@@ -143,6 +144,11 @@
  {#if pending}
   <form on:submit|preventDefault={save}>
    <label>Enter name <input bind:this={nameField} bind:value={pending.interest} required disabled={saving} /></label>
+   <label>Status
+    <select bind:value={pending.status} disabled={saving}>
+     {#each enterStatuses as option}<option value={option}>{option}</option>{/each}
+    </select>
+   </label>
    <TagEditor bind:tags={pending.tags} disabled={saving} />
    <p>Location</p>
    <EnterLocationWidget bind:location={pending.location} disabled={saving} />

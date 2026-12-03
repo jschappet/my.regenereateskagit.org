@@ -1,5 +1,6 @@
 import type { Draft } from '$lib/types';
 import { api, loadDocument, saveDocument } from '$lib/workspace';
+import { normalizeStatuses } from './entry-status';
 import type { Entry } from './sample-tree';
 
 export const workspaceType = 'enter_workspace';
@@ -53,7 +54,7 @@ export async function openWorkspace(id: string) {
  if (tree.version !== 1 || !Array.isArray(tree.entries) || !Array.isArray(tree.trashedIds)) {
   throw new Error('This Enter Workspace could not be opened.');
  }
- return { draft, tree };
+ return { draft, tree: { ...tree, entries: normalizeStatuses(tree.entries, tree.commits) } };
 }
 
 export function saveWorkspace(title: string, tree: WorkspaceTree, current: Draft | null, id: string) {

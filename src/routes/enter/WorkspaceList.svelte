@@ -35,7 +35,7 @@
   try {
    await saveWorkspace(name, {
     version: 1,
-    entries: [{ id: 1, parentId: null, interest: name, tags: [], location: '', notes: '' }],
+    entries: [{ id: 1, parentId: null, interest: name, status: 'Active', tags: [], location: '', notes: '' }],
     trashedIds: []
    }, null, pendingId);
    await goto(workspaceUrl(pendingId));
