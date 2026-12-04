@@ -1,8 +1,9 @@
 <script lang="ts">
  import { onMount } from 'svelte';
- import type { Draft, WorkEvent } from '$lib/types';
- import { api, graph, message } from '$lib/workspace';
+ import type { Draft, Graph, WorkEvent } from '$lib/types';
+ import { ApiError, api, graph, message } from '$lib/workspace';
  import { washingtonDate } from '$lib/timesheet.mjs';
+ import { effortEventKey, effortMinutes, formatEffort, taskEffortKey } from './effort';
  import { dateLabel } from './tasks';
 
  export let draft: Draft;
@@ -22,31 +23,33 @@
  let events: WorkEvent[] = [];
  let pending: { key: string; id: string } | undefined;
 
- $: entries = events.filter(event => event.details?.activity === 'enter_effort' && event.details.details?.enter_id === entryId)
+ $: key = taskEffortKey(draft.revision.document_id, entryId);
+ $: entries = events.filter(event => effortEventKey(event) === key)
   .sort((a, b) => b.timestamp.localeCompare(a.timestamp));
- $: total = entries.reduce((sum, event) => sum + duration(event), 0);
+ $: total = entries.reduce((sum, event) => sum + effortMinutes(event), 0);
 
  onMount(() => { if (showHistory) void loadHistory(); });
-
- function duration(event: WorkEvent) {
-  return event.details?.details?.duration_minutes ?? Math.round(event.quantity_value * 60);
- }
-
- function elapsed(value: number) {
-  const hours = Math.floor(value / 60);
-  const remaining = value % 60;
-  return hours ? `${hours} hr${remaining ? ` ${remaining} min` : ''}` : `${remaining} min`;
- }
 
  async function loadHistory() {
   loading = true;
   historyError = '';
   try {
-   const list = await api.call<WorkEvent[]>('content_work', {id: draft.id});
+   const list = await readWork();
    if (!list) throw new Error('Could not load ledger entries.');
    events = [...list, ...events.filter(event => !list.some(item => item.id === event.id))];
   } catch (cause) { historyError = message(cause); }
   finally { loading = false; }
+ }
+
+ async function readWork() {
+  try {
+   return await api.call<WorkEvent[]>('content_work', {id: draft.id});
+  } catch (cause) {
+   if (!(cause instanceof ApiError) || cause.status !== 405) throw cause;
+   // Older Heron versions register GET and POST as separate resources for this path.
+   const ledger = await api.call<Graph>('content_graph');
+   return ledger?.work.filter(event => event.to_entity === draft.revision.document_id);
+  }
  }
 
  async function record() {
@@ -99,10 +102,10 @@
    <p class="alert" role="alert">{historyError}</p>
    <button type="button" class="button" on:click={loadHistory}>Try again</button>
   {:else if entries.length}
-   <p><strong>{elapsed(total)}</strong> · {entries.length} {entries.length === 1 ? 'entry' : 'entries'}</p>
+   <p><strong>{formatEffort(total)}</strong> · {entries.length} {entries.length === 1 ? 'entry' : 'entries'}</p>
    <ul>
     {#each entries as event (event.id)}
-     <li><div class="row between wrap"><time datetime={event.timestamp.slice(0, 10)}>{dateLabel(event.timestamp.slice(0, 10))}</time><span>{elapsed(duration(event))}</span></div>
+     <li><div class="row between wrap"><time datetime={event.timestamp.slice(0, 10)}>{dateLabel(event.timestamp.slice(0, 10))}</time><span>{formatEffort(effortMinutes(event))}</span></div>
       {#if event.notes}<p>{event.notes}</p>{/if}
      </li>
     {/each}
