@@ -8,16 +8,48 @@ export function canDo(entry: Entry | undefined) {
  return !!entry && entry.status !== 'Closed' && entry.status !== 'Completed';
 }
 
-export function normalizeStatuses(entries: Entry[], commits: WorkCommit[] = []) {
+const resultStatuses = { '': 'In Progress', done: 'Completed', postponed: 'Pending' } as const;
+
+function latestWorkResults(commits: WorkCommit[]) {
+ const latest = new Map<number, { commit: WorkCommit; status: WorkCommit['results'][number]['status'] }>();
+ for (const commit of commits) {
+  for (const result of commit.results) {
+   latest.set(result.entryId, { commit, status: result.status });
+  }
+ }
+ return latest;
+}
+
+export function currentWorkSets(commits: WorkCommit[] = []) {
+ const current = new Map<number, string>();
+ for (const [id, work] of latestWorkResults(commits)) {
+  if (work.status === '') current.set(id, work.commit.id);
+ }
+ return current;
+}
+
+export function openCommittedEnters(visibleEntries: Entry[], commits: WorkCommit[] = []) {
+ const latest = latestWorkResults(commits);
+ return visibleEntries.flatMap(entry => {
+  const work = latest.get(entry.id);
+  if (!work || !canDo(entry)) return [];
+  const blockers = incompleteDescendants(visibleEntries, entry.id);
+  return work.status !== 'done' || blockers.length ? [{ entry, ...work, blockers }] : [];
+ });
+}
+
+export function normalizeStatuses(entries: Entry[], commits: WorkCommit[] = [], migrateActive = false): Entry[] {
  const historicalStatuses = new Map<number, EnterStatus>();
  for (const commit of [...commits].sort((a, b) => Date.parse(a.savedAt) - Date.parse(b.savedAt))) {
   for (const result of commit.results) {
-   if (result.status === 'done') historicalStatuses.set(result.entryId, 'Completed');
-   if (result.status === 'postponed') historicalStatuses.set(result.entryId, 'Pending');
+   historicalStatuses.set(result.entryId, resultStatuses[result.status]);
   }
  }
- return entries.map(entry => enterStatuses.includes(entry.status) ? entry : {
-  ...entry, status: historicalStatuses.get(entry.id) ?? 'Active'
+ const current = migrateActive ? currentWorkSets(commits) : undefined;
+ return entries.map(entry => {
+  if (entry.status === 'Active' && current?.has(entry.id)) return { ...entry, status: 'In Progress' };
+  if (enterStatuses.includes(entry.status)) return entry;
+  return { ...entry, status: historicalStatuses.get(entry.id) ?? 'Active' };
  });
 }
 
@@ -36,6 +68,34 @@ export function getBranch(entries: Entry[], rootId: number) {
  return entries.filter(entry => ids.has(entry.id));
 }
 
+export function incompleteDescendants(entries: Entry[], entryId: number) {
+ return getBranch(entries, entryId).filter(entry => entry.id !== entryId && entry.status !== 'Completed');
+}
+
+export function canComplete(entries: Entry[], entryId: number) {
+ const branch = getBranch(entries, entryId);
+ return branch.length > 0 && branch.every(entry => entry.id === entryId || entry.status === 'Completed');
+}
+
+export function reopenIncompleteParents(entries: Entry[], visible: Entry[], newParentId?: number | null): Entry[] {
+ const byId = new Map(visible.map(entry => [entry.id, entry]));
+ const incompleteAncestors = new Set<number>();
+ for (const entry of visible) {
+  if (entry.status === 'Completed' && entry.id !== newParentId) continue;
+  let parentId = entry.parentId;
+  while (parentId !== null && !incompleteAncestors.has(parentId)) {
+   incompleteAncestors.add(parentId);
+   parentId = byId.get(parentId)?.parentId ?? null;
+  }
+ }
+ return entries.map(entry => {
+  if (entry.id === newParentId || (entry.status === 'Completed' && incompleteAncestors.has(entry.id))) {
+   if (entry.status !== 'Active') return { ...entry, status: 'Active' };
+  }
+  return entry;
+ });
+}
+
 export function getDoEntries(branch: Entry[]) {
  const byId = new Map(branch.map(entry => [entry.id, entry]));
  return branch.filter(canDo).map(entry => {
@@ -49,13 +109,13 @@ export function getDoEntries(branch: Entry[]) {
  });
 }
 
-export function applyCommitStatuses(entries: Entry[], updated: WorkCommit, previous: WorkCommit) {
- const previousStatuses = new Map(previous.results.map(result => [result.entryId, result.status]));
+export function applyCommitStatuses(entries: Entry[], updated: WorkCommit, previous: WorkCommit | undefined, laterCommits: WorkCommit[] = []) {
+ const previousStatuses = new Map(previous?.results.map(result => [result.entryId, result.status]));
+ const supersededIds = new Set(laterCommits.flatMap(commit => commit.results.map(result => result.entryId)));
  const changed = new Map<number, EnterStatus>();
  for (const result of updated.results) {
-  if (result.status === previousStatuses.get(result.entryId)) continue;
-  if (result.status === 'done') changed.set(result.entryId, 'Completed');
-  if (result.status === 'postponed') changed.set(result.entryId, 'Pending');
+  if (supersededIds.has(result.entryId) || result.status === previousStatuses.get(result.entryId)) continue;
+  changed.set(result.entryId, resultStatuses[result.status]);
  }
  return entries.map(entry => {
   const status = changed.get(entry.id);

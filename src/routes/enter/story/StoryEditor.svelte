@@ -1,4 +1,5 @@
 <script lang="ts">
+ import { useAutosave } from '../autosave';
  import { renderMarkdown } from '$lib/markdown.mjs';
  import type { Draft } from '$lib/types';
  import { ApiError, message } from '$lib/workspace';
@@ -11,15 +12,16 @@
  export let reference: string;
 
  let markdown = initialMarkdown;
- let savedMarkdown = commit.storyMarkdown;
+ let savedMarkdown = initialMarkdown;
  let preview = false;
  let saving = false;
  let error = '';
 
  $: dirty = markdown !== savedMarkdown;
+ const autosave = useAutosave(() => markdown !== savedMarkdown, save);
+ $: autosave.schedule(dirty, !!error);
 
  async function save() {
-  if (saving || !dirty) return;
   const text = markdown;
   const updated = {
    ...tree,
@@ -32,10 +34,12 @@
    draft = await saveWorkspace(draft.title, updated, draft, draft.revision.document_id);
    tree = updated;
    savedMarkdown = text;
+   return true;
   } catch (cause) {
    error = cause instanceof ApiError && cause.status === 409
     ? 'A newer workspace version was saved elsewhere. Your story edits are still here.'
     : message(cause);
+   return false;
   } finally {
    saving = false;
   }
@@ -43,8 +47,8 @@
 </script>
 
 <div class="row wrap between story-actions">
- <p class="fine" role="status">{saving ? 'Saving…' : dirty ? 'Unsaved changes' : 'Saved'}</p>
- <button type="button" class="button primary" disabled={saving || !dirty} on:click={save}>Save Story</button>
+ <p class="fine" role="status">{saving ? 'Saving…' : error ? 'Changes could not be saved' : dirty ? 'Saving soon…' : 'Saved'}</p>
+ {#if error}<button type="button" class="button" on:click={() => autosave.flush()}>Retry save</button>{/if}
 </div>
 {#if error}<p class="alert" role="alert">{error}</p>{/if}
 
