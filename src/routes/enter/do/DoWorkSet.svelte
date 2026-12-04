@@ -6,8 +6,8 @@
  import type { Draft } from '$lib/types';
  import { ApiError, message } from '$lib/workspace';
  import type { Entry } from '../sample-tree';
- import { getVisibleEntries, saveWorkspace, type WorkspaceTree } from '../workspaces';
- import { canDo, enterStatuses, getBranch, getDoEntries } from '../entry-status';
+ import { getVisibleEntries, reconcileCompletion, saveWorkspace, type WorkspaceTree } from '../workspaces';
+ import { canComplete, canDo, currentWorkSets, enterStatuses, getBranch, getDoEntries } from '../entry-status';
  import WorkSet from './WorkSet.svelte';
 
  export let draft: Draft;
@@ -28,6 +28,9 @@
 
  $: entries = getWorkBranch(tree, selectedId);
  $: selected = entries.find(entry => entry.id === selectedId);
+ $: editingExisting = !!pending && tree.entries.some(entry => entry.id === pending?.id);
+ $: canCompleteEdit = !!pending && canComplete(entries, pending.id);
+ $: currentSets = currentWorkSets(tree.commits);
  $: displayEntries = getDoEntries(entries);
  $: canCommit = canDo(selected) && checkedIds.size > 0 && !saving;
 
@@ -86,10 +89,12 @@
  async function save() {
   if (!pending || !pending.interest.trim() || saving) return;
   const entry = { ...pending, interest: pending.interest.trim() };
+  if (entry.status === 'Completed' && !canCompleteEdit) return;
   const existing = tree.entries.some(item => item.id === entry.id);
+  const updatedEntries = existing ? tree.entries.map(item => item.id === entry.id ? entry : item) : [...tree.entries, entry];
   const updated = {
    ...tree,
-   entries: existing ? tree.entries.map(item => item.id === entry.id ? entry : item) : [...tree.entries, entry]
+   entries: reconcileCompletion(updatedEntries, tree.trashedIds, existing ? undefined : entry.parentId)
   };
   saving = true;
   error = '';
@@ -122,7 +127,7 @@
  <p>{draft.title} · Starting Enter <strong>{selected.interest.trim() || 'Untitled Enter'}</strong></p>
  <fieldset class="panel">
   <legend>Choose your work set</legend>
-  <WorkSet entries={displayEntries} parentId={selected.parentId} {selectedId} {checkedIds} {toggleBranch} {editEntry} {addChild} />
+  <WorkSet entries={displayEntries} workspaceId={draft.revision.document_id} {currentSets} parentId={selected.parentId} {selectedId} {checkedIds} {toggleBranch} {editEntry} {addChild} />
  </fieldset>
 {:else}
  <p role="status">Choose an eligible starting Enter in the workspace to continue.</p>
@@ -144,18 +149,21 @@
  {#if pending}
   <form on:submit|preventDefault={save}>
    <label>Enter name <input bind:this={nameField} bind:value={pending.interest} required disabled={saving} /></label>
-   <label>Status
-    <select bind:value={pending.status} disabled={saving}>
-     {#each enterStatuses as option}<option value={option}>{option}</option>{/each}
-    </select>
-   </label>
+   {#if editingExisting}
+    <label>Status
+     <select bind:value={pending.status} disabled={saving}>
+      {#each enterStatuses as option}<option value={option} disabled={option === 'Completed' && !canCompleteEdit}>{option}</option>{/each}
+     </select>
+    </label>
+    {#if !canCompleteEdit}<p class="fine">Complete all subtasks before marking this Enter Completed.</p>{/if}
+   {/if}
    <TagEditor bind:tags={pending.tags} disabled={saving} />
    <p>Location</p>
    <EnterLocationWidget bind:location={pending.location} disabled={saving} />
    <label>Notes <textarea rows="3" bind:value={pending.notes} disabled={saving}></textarea></label>
    {#if error}<p class="alert" role="alert">{error}</p>{/if}
    <div class="row wrap">
-    <button type="submit" class="button primary" disabled={saving || !pending.interest.trim()}>{saving ? 'Saving…' : 'Save Enter'}</button>
+    <button type="submit" class="button primary" disabled={saving || !pending.interest.trim()}>{saving ? 'Saving…' : 'Done'}</button>
     <button type="button" class="button" disabled={saving} on:click={() => dialog.close()}>Cancel</button>
    </div>
   </form>

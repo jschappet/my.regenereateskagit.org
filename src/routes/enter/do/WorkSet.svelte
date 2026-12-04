@@ -1,9 +1,12 @@
 <script lang="ts">
  import EnterStatusBadge from '../EnterStatusBadge.svelte';
+ import { workSetUrl } from '../workspaces';
  import { canDo } from '../entry-status';
  import type { Entry } from '../sample-tree';
 
  export let entries: Entry[];
+ export let workspaceId: string;
+ export let currentSets: ReadonlyMap<number, string>;
  export let selectedId: number;
  export let checkedIds: Set<number>;
  export let toggleBranch: (id: number, checked: boolean) => void;
@@ -21,14 +24,15 @@
     <div class="entry-row" class:start={entry.id === selectedId}>
      <label>
       <input type="checkbox" value={entry.id} disabled={!canDo(entry)} checked={checkedIds.has(entry.id)} on:change={(event) => toggleBranch(entry.id, event.currentTarget.checked)} />
-      <span class="entry-title">{entry.interest.trim() || 'Untitled Enter'} <EnterStatusBadge status={entry.status} /></span>
+      <span class="entry-title">{entry.interest.trim() || 'Untitled Enter'}</span>
      </label>
+     <EnterStatusBadge status={entry.status} href={workSetUrl(workspaceId, currentSets.get(entry.id))} />
      <div class="row wrap">
       <button type="button" class="button small" aria-label={`Edit ${entry.interest.trim() || 'Untitled Enter'}`} on:click={() => editEntry(entry)}>Edit</button>
       <button type="button" class="button small" aria-label={`Add Baby to ${entry.interest.trim() || 'Untitled Enter'}`} on:click={() => addChild(entry)}>Add Baby</button>
      </div>
     </div>
-    <svelte:self {entries} {selectedId} {checkedIds} {toggleBranch} {editEntry} {addChild} parentId={entry.id} />
+    <svelte:self {entries} {workspaceId} {currentSets} {selectedId} {checkedIds} {toggleBranch} {editEntry} {addChild} parentId={entry.id} />
    </li>
   {/each}
  </ul>

@@ -2,6 +2,7 @@
  import {documents,loadingDocuments,session} from '$lib/workspace';
  import {todoActions,todoExperiments} from '$lib/todo-actions';
  import {experimentLineage} from '$lib/experiment-overview.mjs';
+ import CommittedWork from './CommittedWork.svelte';
  import ActionDialog from '$lib/ActionDialog.svelte';
 
  let actions:ActionDialog,showCompleted=false;
@@ -16,6 +17,9 @@
 </script>
 
 <div class="page-heading"><h1>Todo list</h1></div>
+<CommittedWork documents={$documents} loading={$loadingDocuments} userId={$session.profile?.user?.id}/>
+<section aria-labelledby="experiment-actions-heading">
+<h2 id="experiment-actions-heading">Experiment actions</h2>
 <label class="checkbox-label"><input type="checkbox" bind:checked={showCompleted}/> Show completed actions</label>
 {#each todos.filter(todo=>showCompleted||!todo.done) as todo (todo.brainstorm.revision.document_id+':'+todo.item.id)}
  {@const paths=lineagePaths(experimentLineage(todo.experiment,$documents).ancestors)}
@@ -49,6 +53,8 @@
 {:else}
  <p class="panel">{$loadingDocuments?'Loading your actions…':'No actions to show. Add a small action in an experiment’s Act tab.'}</p>
 {/each}
+
+</section>
 
 <ActionDialog bind:this={actions}/>
 

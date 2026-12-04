@@ -1,8 +1,10 @@
 <script lang="ts">
+ import { tick } from 'svelte';
  import type { Draft } from '$lib/types';
  import { ApiError, message } from '$lib/workspace';
- import { saveWorkspace, workspaceUrl, type CommitResult, type WorkCommit, type WorkspaceTree } from '../workspaces';
- import { applyCommitStatuses } from '../entry-status';
+ import { getVisibleEntries, reconcileCompletion, saveWorkspace, workspaceUrl, type CommitResult, type WorkCommit, type WorkspaceTree } from '../workspaces';
+ import { useAutosave } from '../autosave';
+ import { applyCommitStatuses, canComplete, incompleteDescendants } from '../entry-status';
  import CommitPhoto from './CommitPhoto.svelte';
 
  export let draft: Draft;
@@ -12,9 +14,10 @@
  const workspaceId = draft.revision.document_id;
  const doUrl = `/enter/do/?${new URLSearchParams({workspace: workspaceId, enter: String(initialCommit.startingEnterId)})}`;
  let commit = structuredClone(initialCommit);
- let savedCommit = initialCommit;
+ let savedCommit = initialCommit.savedAt ? initialCommit : undefined;
  let savedSnapshot = initialCommit.savedAt ? JSON.stringify(initialCommit) : '';
  let saving = false;
+ let committing = false;
  let uploads = 0;
  let error = '';
  let dialog: HTMLDialogElement;
@@ -22,10 +25,25 @@
 
  $: names = new Map(tree.entries.map(entry => [entry.id, entry.interest.trim() || 'Untitled Enter']));
  $: startingResult = commit.results.find(result => result.entryId === commit.startingEnterId);
+ $: projectedEntries = entriesAfterCommit(tree, commit, savedCommit);
+ $: visibleProjectedEntries = getVisibleEntries(projectedEntries, new Set(tree.trashedIds));
+ $: blockers = pending ? incompleteDescendants(visibleProjectedEntries, pending.entryId) : [];
+ $: canMarkDone = !!pending && canComplete(visibleProjectedEntries, pending.entryId);
  $: taskResults = commit.results.filter(result => result.entryId !== commit.startingEnterId);
 
  $: snapshot = JSON.stringify(commit);
  $: dirty = snapshot !== savedSnapshot;
+ const autosave = useAutosave(() => !!(savedCommit || committing) && snapshot !== savedSnapshot, save);
+ $: autosave.schedule(!!savedCommit && dirty, !!error);
+
+ async function commitWorkSet() {
+  committing = true;
+  try {
+   await autosave.flush();
+  } finally {
+   committing = false;
+  }
+ }
 
  function trackUpload(active: boolean) {
   uploads += active ? 1 : -1;
@@ -39,6 +57,7 @@
  function applyDetails(event: SubmitEvent) {
   const status = (event.submitter as HTMLButtonElement | null)?.value;
   if (!pending || uploads || (status !== 'done' && status !== 'postponed')) return;
+  if (status === 'done' && !canMarkDone) return;
   const updated: CommitResult = { ...pending, status };
   commit = {
    ...commit,
@@ -47,18 +66,26 @@
   dialog.close();
  }
 
+ function entriesAfterCommit(workspace: WorkspaceTree, updated: WorkCommit, previous: WorkCommit | undefined) {
+  const commits = workspace.commits ?? [];
+  const index = commits.findIndex(item => item.id === updated.id);
+  const updatedEntries = applyCommitStatuses(workspace.entries, updated, previous, index < 0 ? [] : commits.slice(index + 1));
+  return reconcileCompletion(updatedEntries, workspace.trashedIds);
+ }
+
  async function save() {
-  if (saving || uploads || !dirty) return;
+  const submitted = snapshot;
   const updated: WorkCommit = {
    ...commit,
    savedAt: new Date().toISOString(),
    results: commit.results.map(result => ({ ...result, actualMinutes: result.actualMinutes ?? null }))
   };
   const commits = tree.commits ?? [];
+  const index = commits.findIndex(item => item.id === commit.id);
   const nextTree = {
    ...tree,
-   entries: applyCommitStatuses(tree.entries, updated, savedCommit),
-   commits: commits.some(item => item.id === commit.id)
+   entries: entriesAfterCommit(tree, updated, savedCommit),
+   commits: index >= 0
     ? commits.map(item => item.id === commit.id ? updated : item)
     : [...commits, updated]
   };
@@ -67,13 +94,16 @@
   try {
    draft = await saveWorkspace(draft.title, nextTree, draft, workspaceId);
    tree = nextTree;
-   commit = updated;
+   commit = snapshot === submitted ? updated : { ...commit, savedAt: updated.savedAt };
    savedCommit = updated;
    savedSnapshot = JSON.stringify(updated);
+   await tick();
+   return true;
   } catch (cause) {
    error = cause instanceof ApiError && cause.status === 409
     ? 'A newer workspace version was saved elsewhere. Your commit edits are still here.'
     : message(cause);
+   return false;
   } finally {
    saving = false;
   }
@@ -87,12 +117,16 @@
  </div>
  <h1>Commit</h1>
  <div class="row wrap between commit-actions">
-  <p class="fine" role="status">{saving ? 'Saving…' : dirty ? 'Unsaved changes' : 'Saved'}</p>
+  <p class="fine" role="status">{saving ? 'Saving…' : error ? 'Changes could not be saved' : !savedCommit ? 'Ready to commit' : dirty ? 'Saving soon…' : 'Saved'}</p>
   <div class="row wrap">
    {#if !dirty}
     <a class="button" href={`/enter/story/?${new URLSearchParams({workspace: workspaceId, commit: commit.id})}`}>{commit.storyMarkdown === undefined ? 'Create a story' : 'Open story'}</a>
    {/if}
-   <button class="button primary" type="button" on:click={save} disabled={saving || uploads > 0 || !dirty}>Save Commit</button>
+   {#if !savedCommit}
+    <button class="button primary" type="button" on:click={commitWorkSet} disabled={saving || uploads > 0}>Commit work set</button>
+   {:else if error}
+    <button class="button" type="button" on:click={() => autosave.flush()}>Retry save</button>
+   {/if}
   </div>
  </div>
  {#if error}<p class="alert" role="alert">{error}</p>{/if}
@@ -149,8 +183,16 @@
     </div>
    </div>
    <p class="fine">Anyone with a photo link may be able to view it.</p>
+   {#if blockers.length}
+    <p class="fine">Complete these subtasks before marking this Enter done.</p>
+    <ul class="fine">
+     {#each blockers as task (task.id)}
+      <li>{task.interest.trim() || 'Untitled Enter'}</li>
+     {/each}
+    </ul>
+   {/if}
    <div class="row wrap">
-    <button type="submit" class="button primary" value="done" disabled={uploads > 0}>Mark Done</button>
+    <button type="submit" class="button primary" value="done" disabled={uploads > 0 || !canMarkDone}>Mark Done</button>
     <button type="submit" class="button" value="postponed" disabled={uploads > 0}>Postpone</button>
     <button type="button" class="button" disabled={uploads > 0} on:click={() => dialog.close()}>Cancel</button>
    </div>

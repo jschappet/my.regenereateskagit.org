@@ -1,15 +1,17 @@
 <script lang="ts">
  import { tick } from 'svelte';
+ import EnterNotesPreview from './EnterNotesPreview.svelte';
+ import { useAutosave } from './autosave';
  import EnterLocationWidget from '$lib/EnterLocationWidget.svelte';
  import TagEditor from '$lib/TagEditor.svelte';
  import EnterStatusBadge from './EnterStatusBadge.svelte';
- import { canDo, enterStatuses } from './entry-status';
+ import { canComplete, canDo, currentWorkSets, enterStatuses, type EnterStatus } from './entry-status';
  import EnterTree from './EnterTree.svelte';
  import { moveDestinations } from './move-entry';
  import type { Draft } from '$lib/types';
  import { ApiError, message } from '$lib/workspace';
  import type { Entry } from './sample-tree';
- import { getVisibleEntries, saveWorkspace, type CommitResult, type WorkCommit, type WorkspaceTree } from './workspaces';
+ import { getVisibleEntries, reconcileCompletion, saveWorkspace, workSetUrl, type CommitResult, type WorkCommit, type WorkspaceTree } from './workspaces';
 
  export let draft: Draft;
  export let initialTree: WorkspaceTree;
@@ -29,8 +31,10 @@
  let tree: HTMLDialogElement;
  let menu: HTMLDetailsElement;
  let expanded = true;
- let editingName = false;
- let editNameButton: HTMLButtonElement;
+ let editDialog: HTMLDialogElement;
+ let editIndex = -1;
+ let newEntry: Entry | null = null;
+ let addingBaby = false;
  let interestInput: HTMLInputElement;
  $: activeIndex = entries.findIndex(entry => entry.id === activeId);
  $: trashed = new Set(trashedIds);
@@ -38,11 +42,20 @@
  $: visibleEntries = getVisibleEntries(entries, trashed);
  $: visibleIds = new Set(visibleEntries.map(entry => entry.id));
  $: canStartDo = visibleIds.has(activeId) && canDo(entries[activeIndex]);
+ $: canCompleteEdit = editIndex >= 0 && canComplete(visibleEntries, entries[editIndex].id);
  $: destinations = moveDestinations(visibleEntries, activeId);
+ $: currentSets = currentWorkSets(initialTree.commits);
+ $: workSetLink = linkToWorkSet(currentSets);
  $: workByEntry = groupWork(initialTree.commits);
 
  $: snapshot = JSON.stringify({ ...initialTree, entries, trashedIds });
  $: dirty = snapshot !== savedSnapshot;
+ const autosave = useAutosave(() => snapshot !== savedSnapshot, save);
+ $: autosave.schedule(dirty, !!storageError);
+
+ function linkToWorkSet(sets: Map<number, string>) {
+  return (id: number) => workSetUrl(workspaceId, sets.get(id));
+ }
 
  function groupWork(commits: WorkspaceTree['commits']) {
   const work = new Map<number, { commit: WorkCommit; result?: CommitResult }[]>();
@@ -61,32 +74,37 @@
  function selectEntry(id: number) {
   activeId = id;
   expanded = true;
-  editingName = false;
  }
 
- async function editName() {
-  editingName = true;
+ async function openEditor(id: number) {
+  editIndex = entries.findIndex(entry => entry.id === id);
+  newEntry = null;
   await tick();
+  editDialog.showModal();
   interestInput.focus();
  }
 
- async function finishNameEdit() {
-  editingName = false;
+ async function addEntry(parentId: number | null, asBaby = false) {
+  addingBaby = asBaby;
+  const id = Math.max(...entries.map(entry => entry.id)) + 1;
+  editIndex = -1;
+  newEntry = { id, parentId, interest: '', status: 'Active', tags: [], location: '', notes: '' };
+  menu.open = false;
   await tick();
-  editNameButton.focus();
+  editDialog.showModal();
+  interestInput.focus();
  }
 
- function addEntry(parentId: number | null) {
-  const id = Math.max(...entries.map(entry => entry.id)) + 1;
-  const position = activeIndex + 1;
-  entries = [
-   ...entries.slice(0, position),
-   { id, parentId, interest: '', status: 'Active', tags: [], location: '', notes: '' },
-   ...entries.slice(position)
-  ];
-  menu.open = false;
-  selectEntry(id);
-  void editName();
+ function finishEditing() {
+  if (newEntry) {
+   if (!newEntry.interest.trim()) return;
+   const entry = { ...newEntry, interest: newEntry.interest.trim() };
+   const position = activeIndex + 1;
+   const added = [...entries.slice(0, position), entry, ...entries.slice(position)];
+   entries = reconcileCompletion(added, trashedIds, addingBaby ? entry.parentId : undefined);
+   selectEntry(entry.id);
+  }
+  editDialog.close();
  }
 
  function openMove() {
@@ -96,9 +114,10 @@
 
  async function moveEntry() {
   const destination = destinations.find(item => item.id === destinationId);
-  if (saving || !destination) return;
+  if (!destination) return;
   const entry = entries[activeIndex];
-  entries = [...entries.filter(item => item.id !== entry.id), { ...entry, parentId: destination.id }];
+  const moved = [...entries.filter(item => item.id !== entry.id), { ...entry, parentId: destination.id }];
+  entries = reconcileCompletion(moved, trashedIds);
   actionStatus = `Moved “${entry.interest.trim() || 'Untitled Enter'}” to ${destination.label}.`;
   moveDialog.close();
   await tick();
@@ -107,6 +126,7 @@
 
  async function moveToTrash() {
   const entry = entries[activeIndex];
+  if (!window.confirm(`Move “${entry.interest.trim() || 'Untitled Enter'}” and its descendants to Trash?`)) return;
   trashedIds = [...trashedIds, entry.id];
   const remaining = getVisibleEntries(entries, new Set(trashedIds));
   const next = remaining.find(candidate => candidate.id === entry.parentId) ?? remaining[0];
@@ -118,35 +138,48 @@
 
  function restoreEntry(entry: Entry) {
   trashedIds = trashedIds.filter(id => id !== entry.id);
+  entries = reconcileCompletion(entries, trashedIds);
   if (!visibleEntries.length) selectEntry(entry.id);
   actionStatus = `Restored “${entry.interest.trim() || 'Untitled Enter'}”.`;
   trashSummary.focus();
  }
 
+ function changeStatus(status: EnterStatus) {
+  if (status === 'Completed' && !canCompleteEdit) return;
+  entries[editIndex].status = status;
+  entries = reconcileCompletion(entries, trashedIds);
+ }
+
  function startDo(id: number) {
   if (!canStartDo) return;
-  void save(`/enter/do/?workspace=${encodeURIComponent(workspaceId)}&enter=${id}`);
+  void leaveWorkspace(`/enter/do/?workspace=${encodeURIComponent(workspaceId)}&enter=${id}`);
  }
 
- function closeWorkspace() {
-  if (saving || (dirty && !window.confirm('Close this workspace without saving your changes?'))) return;
-  window.location.assign('/enter/');
+ let navigating = false;
+
+ async function leaveWorkspace(destination: string) {
+  if (navigating) return;
+  navigating = true;
+  try {
+   if (await autosave.flush()) window.location.assign(destination);
+  } finally {
+   navigating = false;
+  }
  }
 
- async function save(destination?: string) {
-  if (saving) return;
+ async function save() {
+  const submitted = snapshot;
   saving = true;
   storageError = '';
   try {
-   if (dirty) {
-    draft = await saveWorkspace(draft.title, JSON.parse(snapshot), draft, workspaceId);
-    savedSnapshot = draft.details ?? snapshot;
-   }
-   if (destination) window.location.assign(destination);
+   draft = await saveWorkspace(draft.title, JSON.parse(submitted), draft, workspaceId);
+   savedSnapshot = submitted;
+   return true;
   } catch (error) {
    storageError = error instanceof ApiError && error.status === 409
     ? 'A newer version was saved elsewhere. Your edits are still here.'
     : message(error);
+   return false;
   } finally {
    saving = false;
   }
@@ -159,77 +192,46 @@
 
 <main class="enter-shell">
  <header>
-  <a class="text-link" href="/enter/" on:click|preventDefault={closeWorkspace}>Enter Workspaces</a>
+  <a class="text-link" href="/enter/" on:click|preventDefault={() => leaveWorkspace('/enter/')}>Enter Workspaces</a>
   <h1>{draft.title}</h1>
   <div class="workspace-actions">
-   <p class="fine" role="status">{saving ? 'Saving…' : dirty ? 'Unsaved changes' : 'Saved'}</p>
+   <p class="fine" role="status">{saving ? 'Saving…' : storageError ? 'Changes could not be saved' : dirty ? 'Saving soon…' : 'Saved'}</p>
    <div class="workspace-buttons">
-    <button type="button" class="button primary" disabled={saving || !canStartDo} on:click={() => startDo(activeId)}>DO</button>
-    <button type="button" class="button" disabled={saving || !dirty} on:click={() => save()}>Save</button>
-    <button type="button" class="button" disabled={saving} on:click={closeWorkspace}>Close</button>
+    <button type="button" class="button primary" disabled={navigating || !canStartDo} on:click={() => startDo(activeId)}>DO</button>
+    <button type="button" class="button" disabled={navigating} on:click={() => leaveWorkspace('/enter/')}>Close</button>
    </div>
   </div>
  </header>
 
- <div class="panel inline-tree" hidden={!visibleEntries.length} inert={saving}>
-  <EnterTree entries={visibleEntries} {activeId} {committedWork} select={selectEntry}>
+ <div class="panel inline-tree" hidden={!visibleEntries.length}>
+  <EnterTree entries={visibleEntries} {activeId} {workSetLink} {committedWork} {openEditor} select={selectEntry}>
    {#snippet editEntry()}
      <section class="enter-card" class:collapsed={!expanded} aria-label="Enter details">
       <div class="active-title">
-       {#if editingName}
-        <form class="enter-name" on:submit|preventDefault={finishNameEdit}>
-         <input aria-label="Enter name" type="text" bind:this={interestInput} bind:value={entries[activeIndex].interest}>
-         <button type="submit" class="button">OK</button>
-        </form>
-       {:else}
-        <div class="enter-name">
-         <button type="button" class="enter-disclosure" aria-expanded={expanded} aria-controls="active-enter-details" on:click={() => { expanded = !expanded; }}>
-          <span aria-hidden="true">{expanded ? '▾' : '▸'}</span>
-          {entries[activeIndex].interest.trim() || 'Untitled Enter'}
-          <EnterStatusBadge status={entries[activeIndex].status} />
-         </button>
-         <button type="button" class="icon-button edit-name" aria-label="Edit Enter name" title="Edit Enter name" bind:this={editNameButton} on:click={editName}>
-          <span aria-hidden="true">✎</span>
-         </button>
-        </div>
-       {/if}
+       <div class="enter-name">
+        <button type="button" class="enter-disclosure" aria-expanded={expanded} aria-controls="active-enter-details" on:click={() => { expanded = !expanded; }}>
+         <span aria-hidden="true">{expanded ? '▾' : '▸'}</span>
+         {entries[activeIndex].interest.trim() || 'Untitled Enter'}
+        </button>
+        <EnterStatusBadge status={entries[activeIndex].status} href={workSetLink(activeId)} />
+        <button type="button" class="icon-button edit-name" aria-label="Edit Enter" title="Edit Enter" on:click={() => openEditor(activeId)}>
+         <span aria-hidden="true">✎</span>
+        </button>
+       </div>
       </div>
+      <EnterNotesPreview notes={entries[activeIndex].notes} />
       <div id="active-enter-details" hidden={!expanded}>
        <div class="row wrap enter-actions">
         <details class="add-more" bind:this={menu}>
          <summary class="button">Add More</summary>
          <ul>
-          <li><button type="button" class="button" on:click={() => addEntry(activeId)}>Add Baby</button></li>
+          <li><button type="button" class="button" on:click={() => addEntry(activeId, true)}>Add Baby</button></li>
           <li><button type="button" class="button" on:click={() => addEntry(entries[activeIndex].parentId)}>Add Peer</button></li>
           <li><button type="button" class="button" on:click={() => { menu.open = false; tree.showModal(); }}>See Tree</button></li>
          </ul>
         </details>
         <button type="button" class="button" bind:this={moveButton} disabled={!destinations.length} on:click={openMove}>Move Enter</button>
         <button type="button" class="button" on:click={moveToTrash}>Move to Trash</button>
-       </div>
-
-       <div class="interest-details" role="group" aria-labelledby="details-heading">
-        <h2 id="details-heading">Details</h2>
-        <div class="field">
-         <label for="enter-status">Status</label>
-         <select id="enter-status" bind:value={entries[activeIndex].status}>
-          {#each enterStatuses as status}<option value={status}>{status}</option>{/each}
-         </select>
-        </div>
-        <div class="field">
-         <span id="enter-tags">Tags</span>
-         <div role="group" aria-labelledby="enter-tags">
-          <TagEditor bind:tags={entries[activeIndex].tags} />
-         </div>
-        </div>
-        <div class="field">
-         <span>Location</span>
-         {#key activeId}<EnterLocationWidget bind:location={entries[activeIndex].location} disabled={saving} />{/key}
-        </div>
-        <div class="field">
-         <label for="notes">Notes</label>
-         <textarea id="notes" rows="3" bind:value={entries[activeIndex].notes}></textarea>
-        </div>
        </div>
       </div>
      </section>
@@ -240,7 +242,10 @@
  {#if !visibleEntries.length}
   <p>No Enters in the tree.</p>
  {/if}
- {#if storageError}<p class="alert" role="alert">{storageError}</p>{/if}
+ {#if storageError}
+  <p class="alert" role="alert">{storageError}</p>
+  <button type="button" class="button" on:click={() => autosave.flush()}>Retry save</button>
+ {/if}
 
  {#snippet committedWork(entryId: number)}
   {@const history = workByEntry.get(entryId)}
@@ -263,14 +268,14 @@
   {/if}
  {/snippet}
 
- <details class="panel trash" inert={saving}>
+ <details class="panel trash">
   <summary bind:this={trashSummary}>Trash ({trashEntries.length})</summary>
   {#if trashEntries.length}
    <ul>
     {#each trashEntries as entry (entry.id)}
      <li>
       <span>{entry.interest.trim() || 'Untitled Enter'}</span>
-      <EnterStatusBadge status={entry.status} />
+      <EnterStatusBadge status={entry.status} href={workSetLink(entry.id)} />
       {#if entry.parentId !== null && !visibleIds.has(entry.parentId)}
        <small>Restore its parent first.</small>
       {:else}
@@ -285,6 +290,32 @@
   {/if}
  </details>
  <p role="status">{actionStatus}</p>
+
+ <dialog class="modal" bind:this={editDialog} aria-labelledby="edit-enter-heading" on:close={() => { editIndex = -1; newEntry = null; }}>
+  <h2 id="edit-enter-heading">{newEntry ? 'New Enter' : 'Edit Enter'}</h2>
+  <form on:submit|preventDefault={finishEditing}>
+   {#if newEntry}
+    <label>Enter name <input bind:this={interestInput} bind:value={newEntry.interest} required /></label>
+   {:else if editIndex >= 0}
+    <label>Enter name <input bind:this={interestInput} bind:value={entries[editIndex].interest} /></label>
+    <label>Status
+     <select value={entries[editIndex].status} on:change={(event) => changeStatus(event.currentTarget.value as EnterStatus)}>
+      {#each enterStatuses as status}<option value={status} disabled={status === 'Completed' && !canCompleteEdit}>{status}</option>{/each}
+     </select>
+    </label>
+    {#if !canCompleteEdit}<p class="fine">Complete all subtasks before marking this Enter Completed.</p>{/if}
+    <TagEditor bind:tags={entries[editIndex].tags} />
+    <p>Location</p>
+    {#key editIndex}<EnterLocationWidget bind:location={entries[editIndex].location} />{/key}
+    <label>Notes <textarea rows="3" bind:value={entries[editIndex].notes}></textarea></label>
+    <p class="fine" role="status">{saving ? 'Saving…' : storageError ? 'Changes could not be saved' : dirty ? 'Saving soon…' : 'Saved'}</p>
+   {/if}
+   <div class="row wrap move-actions">
+    <button type="submit" class="button primary">{newEntry ? 'Add Enter' : 'Done'}</button>
+    {#if newEntry}<button type="button" class="button" on:click={() => editDialog.close()}>Cancel</button>{/if}
+   </div>
+  </form>
+ </dialog>
 
  <dialog class="modal" bind:this={moveDialog} aria-labelledby="move-heading">
   <h2 id="move-heading">Move Enter</h2>
@@ -306,7 +337,7 @@
 
  <dialog class="modal" bind:this={tree} aria-labelledby="tree-heading">
   <h2 id="tree-heading">Enter tree</h2>
-  <EnterTree entries={visibleEntries} {activeId} select={(id) => { selectEntry(id); tree.close(); }} />
+  <EnterTree entries={visibleEntries} {activeId} {workSetLink} select={(id) => { selectEntry(id); tree.close(); }} />
   <button type="button" class="button" on:click={() => tree.close()}>Close</button>
  </dialog>
 </main>
@@ -344,12 +375,13 @@
   text-align: left;
   overflow-wrap: anywhere;
  }
- .inline-tree :global(.enter-tree-title > .text-button) { width: 100%; }
+ .inline-tree :global(.enter-tree-title) { display: flex; align-items: center; flex-wrap: wrap; gap: .25rem; }
+ .inline-tree :global(.enter-tree-title > .text-button) { min-width: 0; }
+ .enter-name { flex-wrap: wrap; }
  .enter-card { margin: .25rem 0; padding: .75rem; border: 1px solid var(--line); border-radius: 6px; }
  .enter-card.collapsed { padding: .25rem; }
  .active-title { background: #e9eddf; border-radius: 6px; }
  .enter-name { padding: .25rem; }
- .enter-name input { min-width: 0; }
  .enter-disclosure { font-weight: 650; }
  .committed-work { margin: .25rem .45rem .5rem; overflow-wrap: anywhere; }
  .committed-work summary { cursor: pointer; }
@@ -358,9 +390,7 @@
  .committed-work p { margin: .25rem 0; }
  .edit-name { flex: none; font-size: 1.1rem; }
 
- .enter-actions, .interest-details { margin-top: 1rem; }
- .interest-details { border-top: 1px solid var(--line); padding-top: 1rem; }
- #enter-tags { font-weight: 600; }
+ .enter-actions { margin-top: 1rem; }
  .add-more { position: relative; }
  .add-more summary::after { content: " ▾"; }
  .add-more ul {

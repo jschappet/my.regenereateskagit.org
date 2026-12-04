@@ -1,12 +1,17 @@
 <script lang="ts">
  import type { EnterStatus } from './entry-status';
  export let status: EnterStatus;
+ export let href: string | undefined = undefined;
 </script>
 
-<span data-status={status}>{status}</span>
+{#if status === 'In Progress' && href}
+ <a data-status={status} {href} aria-label="In Progress: open current work set">{status}</a>
+{:else}
+ <span data-status={status}>{status}</span>
+{/if}
 
 <style>
- span {
+ [data-status] {
   display: inline-block;
   padding: .1rem .45rem;
   border: 1px solid currentColor;
@@ -15,6 +20,7 @@
   font-weight: 650;
   vertical-align: middle;
  }
+ a { text-decoration: underline; }
  [data-status="Active"] { background: #e4efe0; color: #305531; }
  [data-status="In Progress"] { background: #e3effb; color: #234e77; }
  [data-status="Closed"] { background: #eceef0; color: #414853; }

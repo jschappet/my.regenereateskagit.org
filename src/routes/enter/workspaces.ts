@@ -1,6 +1,6 @@
 import type { Draft } from '$lib/types';
 import { api, loadDocument, saveDocument } from '$lib/workspace';
-import { normalizeStatuses } from './entry-status';
+import { normalizeStatuses, reopenIncompleteParents } from './entry-status';
 import type { Entry } from './sample-tree';
 
 export const workspaceType = 'enter_workspace';
@@ -35,10 +35,15 @@ export type WorkspaceTree = {
  entries: Entry[];
  trashedIds: number[];
  commits?: WorkCommit[];
+ workSetStatuses?: true;
 };
 
 export function workspaceUrl(id: string) {
  return `/enter/?workspace=${encodeURIComponent(id)}`;
+}
+
+export function workSetUrl(workspaceId: string, commitId?: string) {
+ return commitId ? `/enter/commit/?${new URLSearchParams({workspace: workspaceId, commit: commitId})}` : undefined;
 }
 
 export async function listWorkspaces() {
@@ -49,19 +54,28 @@ export async function listWorkspaces() {
 
 export async function openWorkspace(id: string) {
  const draft = await loadDocument(id);
+ return { draft, tree: readWorkspaceTree(draft) };
+}
+
+export function readWorkspaceTree(draft: Draft): WorkspaceTree {
  if (draft.doc_type !== workspaceType || !draft.details) throw new Error('Enter Workspace not found.');
  const tree: WorkspaceTree = JSON.parse(draft.details);
  if (tree.version !== 1 || !Array.isArray(tree.entries) || !Array.isArray(tree.trashedIds)) {
   throw new Error('This Enter Workspace could not be opened.');
  }
- return { draft, tree: { ...tree, entries: normalizeStatuses(tree.entries, tree.commits) } };
+ const entries = normalizeStatuses(tree.entries, tree.commits, !tree.workSetStatuses);
+ return { ...tree, workSetStatuses: true, entries: reconcileCompletion(entries, tree.trashedIds) };
 }
 
 export function saveWorkspace(title: string, tree: WorkspaceTree, current: Draft | null, id: string) {
  return saveDocument({
-  doc_type: workspaceType, title, details: JSON.stringify(tree),
+  doc_type: workspaceType, title, details: JSON.stringify({ ...tree, workSetStatuses: true, entries: reconcileCompletion(tree.entries, tree.trashedIds) }),
   body_md: current?.body_md ?? '', meta: current?.meta ?? {}
  }, current, id);
+}
+
+export function reconcileCompletion(entries: Entry[], trashedIds: number[], newParentId?: number | null) {
+ return reopenIncompleteParents(entries, getVisibleEntries(entries, new Set(trashedIds)), newParentId);
 }
 
 export function getVisibleEntries(entries: Entry[], trashed: Set<number>) {
