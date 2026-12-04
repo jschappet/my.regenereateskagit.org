@@ -84,6 +84,8 @@ export type Entry = {
  tags: string[];
  location: EnterLocation;
  notes: string;
+ md_body?: string;
+ body_md?: string;
 };
 
 export function createSampleTree(): Entry[] {

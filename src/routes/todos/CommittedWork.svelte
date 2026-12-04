@@ -1,13 +1,16 @@
 <script lang="ts">
  import type { Draft } from '$lib/types';
  import { renderMarkdown } from '$lib/markdown.mjs';
- import { message, notify } from '$lib/workspace';
+ import { graph, message, notify, workspaceError } from '$lib/workspace';
  import { washingtonDate } from '$lib/timesheet.mjs';
  import { openCommittedEnters } from '../enter/entry-status';
  import { getVisibleEntries, readWorkspaceTree, workspaceType } from '../enter/workspaces';
+ import { effortTotals, formatEffort, taskEffortKey } from '../enter/task/effort';
  import TaskEffort from '../enter/task/TaskEffort.svelte';
  import TaskMarkdown from '../enter/task/TaskMarkdown.svelte';
- import { completeTask, dateLabel, enterName, loadTask, saveTaskNotes, saveTaskStory, taskPath, taskUrl, type Task } from '../enter/task/tasks';
+ import { completeTask, dateLabel, enterName, loadTask, saveTaskStory, taskPath, taskUrl, type Task } from '../enter/task/tasks';
+
+ import { openTaskNote, taskNoteDrafts, taskNoteKey, type TaskNote } from '../enter/task/task-notes';
 
  export let documents: Draft[];
  export let loading: boolean;
@@ -19,12 +22,15 @@
  let editor: TaskMarkdown | undefined;
  let action: Action = 'Notes';
  let task: Task | undefined;
+ let note: TaskNote | undefined;
  let opening = false;
  let busy = false;
  let error = '';
  let request = 0;
 
  $: ({ rows, unavailable } = collectWork(documents, userId));
+ $: totals = effortTotals($graph.work);
+ $: notes = taskNoteDrafts(documents, userId);
 
  function collectWork(drafts: Draft[], ownerId: number | undefined) {
   const rows: (ReturnType<typeof openCommittedEnters>[number] & { draft: Draft; path: string; dueDate?: string })[] = [];
@@ -51,13 +57,18 @@
   const activeRequest = ++request;
   action = next;
   task = undefined;
+  note = undefined;
   editor = undefined;
   error = '';
   opening = true;
   dialog.showModal();
   try {
    const loaded = await loadTask(workspace, id);
-   if (activeRequest === request) task = loaded;
+   const privateNote = next === 'Notes' ? await openTaskNote(loaded) : undefined;
+   if (activeRequest === request) {
+    task = loaded;
+    note = privateNote;
+   }
   } catch (cause) {
    if (activeRequest === request) error = message(cause);
   } finally {
@@ -105,24 +116,29 @@
  {#if rows.length}
   <div class="task-list" role="table" aria-label="Open committed work">
    <div class="task-row headings" role="row">
-    <span role="columnheader">Title</span><span role="columnheader">Path</span><span role="columnheader">Due date</span><span role="columnheader">Actions</span>
+    <span role="columnheader">Title</span><span role="columnheader">Path</span><span role="columnheader">Due date</span><span role="columnheader">Effort so far</span><span role="columnheader">Actions</span>
    </div>
    {#each rows as { draft, entry, path, dueDate, status, blockers } (`${draft.revision.document_id}:${entry.id}`)}
     {@const workspaceId = draft.revision.document_id}
+    {@const privateNote = notes.get(taskNoteKey(workspaceId, entry.id))?.body_md}
     <div class="task-row" role="row">
      <div class="task-name" role="cell">
       <a class="text-link" href={taskUrl(workspaceId, entry.id)}>{enterName(entry)}</a>
       {#if status === 'postponed'}<small>Postponed</small>{/if}
       {#if blockers.length}<small>Waiting on {blockers.map(enterName).join(', ')}</small>{/if}
-      {#if entry.notes.trim()}
+      {#if privateNote?.trim()}
        <div class="note-preview panel invitation-body">
         <strong>Private notes</strong>
-        {@html renderMarkdown(entry.notes)}
+        {@html renderMarkdown(privateNote)}
        </div>
       {/if}
      </div>
      <div class="task-path" role="cell">{path}</div>
      <div class="task-date" role="cell">{#if dueDate}<time datetime={dueDate}>{dateLabel(dueDate)}</time>{:else}No date{/if}</div>
+     <div class="task-effort" role="cell">
+      <span class="effort-label">Effort so far </span>
+      {#if loading || $workspaceError}—{:else}{formatEffort(totals.get(taskEffortKey(workspaceId, entry.id)) ?? 0)}{/if}
+     </div>
      <div class="row wrap task-actions" role="cell">
       {#each actions as option}
        <button type="button" class="button small" aria-haspopup="dialog" aria-label={`${option} for ${enterName(entry)}`} on:click={() => open(option, workspaceId, entry.id)}>{option}</button>
@@ -141,7 +157,7 @@
  {#if task}
   <p>{enterName(task.entry)}</p>
   {#if action === 'Notes'}
-   <TaskMarkdown bind:this={editor} label="Private notes" initial={task.entry.notes} persist={notes => saveTaskNotes(task!, notes)} />
+   {#if note}<TaskMarkdown bind:this={editor} label="Private notes" initial={note.initial} persist={note.save} />{/if}
   {:else if action === 'Story'}
    {#if task.work}
     {@const commit = task.work.commit}
@@ -167,11 +183,12 @@
 
 <style>
  section { margin-block: 1rem; }
- .task-row { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) minmax(6rem, .45fr) minmax(0, 1.45fr); gap: .75rem; border-bottom: 1px solid var(--line); padding: .75rem 0; align-items: start; overflow-wrap: anywhere; }
+ .task-row { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) minmax(5rem, .55fr) minmax(5rem, .55fr) minmax(0, 1.45fr); gap: .75rem; border-bottom: 1px solid var(--line); padding: .75rem 0; align-items: start; overflow-wrap: anywhere; }
  .headings { font-weight: 650; }
  .task-name { position: relative; }
  .task-name > a { font-weight: 650; }
  small { display: block; margin-top: .25rem; }
+ .effort-label { display: none; }
  .task-actions { gap: .3rem; }
  .note-preview { display: none; position: absolute; z-index: 2; inset-inline-start: 0; top: 100%; width: min(22rem, 75vw); max-height: 20rem; overflow: auto; background: #fffefa; }
  .task-name:hover .note-preview, .task-name:focus-within .note-preview { display: block; }
@@ -181,7 +198,8 @@
   .task-row { grid-template-columns: minmax(0, 1fr) auto; gap: .35rem .75rem; }
   .task-name { grid-column: 1; }
   .task-date { grid-column: 2; grid-row: 1; }
-  .task-path, .task-actions { grid-column: 1 / -1; }
+  .task-path, .task-effort, .task-actions { grid-column: 1 / -1; }
+  .effort-label { display: inline; font-weight: 600; }
   .headings { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); padding: 0; }
  }
  @media (hover: none) { .task-name:hover .note-preview, .task-name:focus-within .note-preview { display: none; } }

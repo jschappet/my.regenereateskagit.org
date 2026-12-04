@@ -38,10 +38,8 @@ export async function loadTask(workspaceId: string, entryId: number) {
 
 export type Task = Awaited<ReturnType<typeof loadTask>>;
 
-export function saveTaskNotes(task: Task, notes: string) {
- return saveTaskTree(task, {
-  ...task.tree, entries: task.tree.entries.map(entry => entry.id === task.entry.id ? { ...entry, notes } : entry)
- });
+export function taskBody(entry: Entry) {
+ return entry.md_body ?? entry.body_md ?? entry.notes;
 }
 
 export function saveTaskStory(task: Task, commitId: string, storyMarkdown: string) {
