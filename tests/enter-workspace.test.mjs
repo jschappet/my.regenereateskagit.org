@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { applyCommitStatuses, canComplete, canDo, currentWorkSets, enterStatuses, getBranch, getDoEntries, normalizeStatuses, openCommittedEnters, reopenIncompleteParents } from '../src/routes/enter/entry-status.ts';
+import { applyCommitStatuses, canComplete, canDo, currentWorkSets, enterStatuses, finishCommittedEnter, getBranch, getDoEntries, normalizeStatuses, openCommittedEnters, reopenIncompleteParents } from '../src/routes/enter/entry-status.ts';
 
 test('legacy Enters inherit their latest recorded outcome and explicit statuses take priority', () => {
  const entries = [{ id: 1 }, { id: 2 }, { id: 3 }, { id: 4, status: 'Shared' }];
@@ -107,4 +107,22 @@ test('Todo keeps a reopened committed parent visible while descendants block com
  assert.equal(parent.entry.id, 1);
  assert.deepEqual(parent.blockers.map(entry => entry.id), [3]);
  assert.deepEqual(openCommittedEnters(entries.map(entry => ({ ...entry, status: 'Completed' })), commits), []);
+});
+
+test('quick complete updates only the selected Enter and its latest work set after its subtasks are done', () => {
+ const entries = [
+  { id: 1, parentId: null, status: 'In Progress' },
+  { id: 2, parentId: 1, status: 'In Progress' }
+ ];
+ const results = [{ entryId: 1, status: '' }, { entryId: 2, status: '' }];
+ const commits = [{ id: 'earlier', results }, { id: 'latest', results }];
+ const tree = { version: 1, entries, trashedIds: [], commits };
+ const finish = (workspace, id) => finishCommittedEnter(workspace, workspace.entries, id, '2026-12-04', '2026-12-04T20:00:00Z');
+
+ assert.equal(finish(tree, 1), undefined);
+ const withChildDone = finish(tree, 2);
+ assert.deepEqual(withChildDone.entries.map(item => item.status), ['In Progress', 'Completed']);
+ assert.equal(withChildDone.commits[0], commits[0]);
+ assert.deepEqual(withChildDone.commits[1].results[1], { entryId: 2, status: 'done', completedOn: '2026-12-04' });
+ assert.equal(finish(withChildDone, 1).entries[0].status, 'Completed');
 });

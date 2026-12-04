@@ -13,5 +13,5 @@ export interface WorkEvent {
  quantity_value:number;
  quantity_unit:string;
  to_entity:string;
- details?:{activity?:string|null;details?:{duration_minutes?:number;organization?:string;contact?:string}|null};
+ details?:{activity?:string|null;details?:{duration_minutes?:number;enter_id?:number;organization?:string;contact?:string}|null};
 }

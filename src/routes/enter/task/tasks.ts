@@ -1,0 +1,64 @@
+import { finishCommittedEnter, openCommittedEnters } from '../entry-status';
+import { getVisibleEntries, openWorkspace, saveWorkspace, type WorkspaceTree } from '../workspaces';
+import type { Entry } from '../sample-tree';
+import type { Draft } from '$lib/types';
+
+export function taskUrl(workspaceId: string, entryId: number) {
+ return `/enter/task/?${new URLSearchParams({workspace: workspaceId, enter: String(entryId)})}`;
+}
+
+export function enterName(entry: Entry) {
+ return entry.interest.trim() || 'Untitled Enter';
+}
+
+export function taskPath(entries: Entry[], entry: Entry) {
+ const byId = new Map(entries.map(item => [item.id, item]));
+ const path = [];
+ let parentId = entry.parentId;
+ while (parentId !== null) {
+  const parent = byId.get(parentId);
+  if (!parent) break;
+  path.push(enterName(parent));
+  parentId = parent.parentId;
+ }
+ return path.reverse();
+}
+
+export const dateLabel = (value: string) => new Date(value + 'T00:00:00Z')
+ .toLocaleDateString(undefined, {dateStyle: 'medium', timeZone: 'UTC'});
+
+export async function loadTask(workspaceId: string, entryId: number) {
+ const { draft, tree } = await openWorkspace(workspaceId);
+ const entries = getVisibleEntries(tree.entries, new Set(tree.trashedIds));
+ const entry = entries.find(item => item.id === entryId);
+ if (!entry) throw new Error('This Enter is no longer available.');
+ const work = openCommittedEnters(entries, tree.commits).find(item => item.entry.id === entryId);
+ return { draft, tree, entries, entry, work };
+}
+
+export type Task = Awaited<ReturnType<typeof loadTask>>;
+
+export function saveTaskNotes(task: Task, notes: string) {
+ return saveTaskTree(task, {
+  ...task.tree, entries: task.tree.entries.map(entry => entry.id === task.entry.id ? { ...entry, notes } : entry)
+ });
+}
+
+export function saveTaskStory(task: Task, commitId: string, storyMarkdown: string) {
+ return saveTaskTree(task, {
+  ...task.tree, commits: task.tree.commits?.map(commit => commit.id === commitId ? { ...commit, storyMarkdown } : commit)
+ });
+}
+
+export async function completeTask(task: Task, date: string) {
+ const updated = finishCommittedEnter(task.tree, task.entries, task.entry.id, date, new Date().toISOString());
+ if (!updated) throw new Error('This Enter is no longer open or still has unfinished subtasks.');
+ return saveTaskTree(task, updated);
+}
+
+async function saveTaskTree(task: Task, tree: WorkspaceTree) {
+ const draft: Draft = await saveWorkspace(task.draft.title, tree, task.draft, task.draft.revision.document_id);
+ task.draft = draft;
+ task.tree = tree;
+ return draft;
+}
