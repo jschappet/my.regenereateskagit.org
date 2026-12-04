@@ -5,7 +5,6 @@
  import type { Snippet } from 'svelte';
 
  export let entries: Entry[];
- export let committedWork: Snippet<[number]> | undefined = undefined;
  export let workSetLink: (id: number) => string | undefined = () => undefined;
  export let activeId: number;
  export let select: (id: number) => void;
@@ -34,8 +33,7 @@
      </div>
      <EnterNotesPreview notes={entry.notes} />
     {/if}
-    {@render committedWork?.(entry.id)}
-    <svelte:self {entries} {activeId} {committedWork} {workSetLink} {select} {openEditor} {editEntry} parentId={entry.id} />
+    <svelte:self {entries} {activeId} {workSetLink} {select} {openEditor} {editEntry} parentId={entry.id} />
    </li>
   {/each}
  </ul>

@@ -11,7 +11,7 @@
  import type { Draft } from '$lib/types';
  import { ApiError, message } from '$lib/workspace';
  import type { Entry } from './sample-tree';
- import { getVisibleEntries, reconcileCompletion, saveWorkspace, workSetUrl, type CommitResult, type WorkCommit, type WorkspaceTree } from './workspaces';
+ import { getVisibleEntries, reconcileCompletion, saveWorkspace, workSetUrl, type WorkspaceTree } from './workspaces';
 
  export let draft: Draft;
  export let initialTree: WorkspaceTree;
@@ -46,7 +46,6 @@
  $: destinations = moveDestinations(visibleEntries, activeId);
  $: currentSets = currentWorkSets(initialTree.commits);
  $: workSetLink = linkToWorkSet(currentSets);
- $: workByEntry = groupWork(initialTree.commits);
 
  $: snapshot = JSON.stringify({ ...initialTree, entries, trashedIds });
  $: dirty = snapshot !== savedSnapshot;
@@ -55,20 +54,6 @@
 
  function linkToWorkSet(sets: Map<number, string>) {
   return (id: number) => workSetUrl(workspaceId, sets.get(id));
- }
-
- function groupWork(commits: WorkspaceTree['commits']) {
-  const work = new Map<number, { commit: WorkCommit; result?: CommitResult }[]>();
-  for (const commit of [...(commits ?? [])].sort((a, b) => Date.parse(b.savedAt) - Date.parse(a.savedAt))) {
-   const results = new Map<number, CommitResult | undefined>(commit.results.map(result => [result.entryId, result]));
-   if (!results.has(commit.startingEnterId)) results.set(commit.startingEnterId, undefined);
-   for (const [id, result] of results) {
-    const history = work.get(id) ?? [];
-    history.push({ commit, result });
-    work.set(id, history);
-   }
-  }
-  return work;
  }
 
  function selectEntry(id: number) {
@@ -204,7 +189,7 @@
  </header>
 
  <div class="panel inline-tree" hidden={!visibleEntries.length}>
-  <EnterTree entries={visibleEntries} {activeId} {workSetLink} {committedWork} {openEditor} select={selectEntry}>
+  <EnterTree entries={visibleEntries} {activeId} {workSetLink} {openEditor} select={selectEntry}>
    {#snippet editEntry()}
      <section class="enter-card" class:collapsed={!expanded} aria-label="Enter details">
       <div class="active-title">
@@ -247,27 +232,6 @@
   <button type="button" class="button" on:click={() => autosave.flush()}>Retry save</button>
  {/if}
 
- {#snippet committedWork(entryId: number)}
-  {@const history = workByEntry.get(entryId)}
-  {#if history?.length}
-   <details class="committed-work">
-    <summary>Committed work ({history.length})</summary>
-    <ul>
-     {#each history as { commit, result } (commit.id)}
-      <li>
-       <a class="text-link" href={`/enter/commit/?${new URLSearchParams({workspace: workspaceId, commit: commit.id})}`}>
-        {new Date(commit.savedAt).toLocaleString()}
-       </a>
-       {#if result?.status === 'done'}<small>Completed</small>{/if}
-       {#if result?.status === 'postponed'}<small>Postponed</small>{/if}
-       {#if result?.notes}<p>{result.notes}</p>{/if}
-      </li>
-     {/each}
-    </ul>
-   </details>
-  {/if}
- {/snippet}
-
  <details class="panel trash">
   <summary bind:this={trashSummary}>Trash ({trashEntries.length})</summary>
   {#if trashEntries.length}
@@ -281,7 +245,6 @@
       {:else}
        <button type="button" class="button" on:click={() => restoreEntry(entry)}>Restore</button>
       {/if}
-      {@render committedWork(entry.id)}
      </li>
     {/each}
    </ul>
@@ -383,11 +346,6 @@
  .active-title { background: #e9eddf; border-radius: 6px; }
  .enter-name { padding: .25rem; }
  .enter-disclosure { font-weight: 650; }
- .committed-work { margin: .25rem .45rem .5rem; overflow-wrap: anywhere; }
- .committed-work summary { cursor: pointer; }
- .committed-work ul { padding-inline-start: 1.25rem; }
- .committed-work small { margin-inline-start: .35rem; }
- .committed-work p { margin: .25rem 0; }
  .edit-name { flex: none; font-size: 1.1rem; }
 
  .enter-actions { margin-top: 1rem; }

@@ -1,5 +1,5 @@
 import type { Entry } from './sample-tree';
-import type { WorkCommit } from './workspaces';
+import type { WorkCommit, WorkspaceTree } from './workspaces';
 
 export const enterStatuses = ['Active', 'In Progress', 'Closed', 'Completed', 'Pending', 'Shared'] as const;
 export type EnterStatus = typeof enterStatuses[number];
@@ -36,6 +36,19 @@ export function openCommittedEnters(visibleEntries: Entry[], commits: WorkCommit
   const blockers = incompleteDescendants(visibleEntries, entry.id);
   return work.status !== 'done' || blockers.length ? [{ entry, ...work, blockers }] : [];
  });
+}
+
+export function finishCommittedEnter(tree: WorkspaceTree, visible: Entry[], entryId: number, date: string, savedAt: string): WorkspaceTree | undefined {
+ const work = openCommittedEnters(visible, tree.commits).find(item => item.entry.id === entryId);
+ if (!work || work.blockers.length) return undefined;
+ return {
+  ...tree,
+  entries: tree.entries.map(entry => entry.id === entryId ? { ...entry, status: 'Completed' } : entry),
+  commits: tree.commits?.map(commit => commit.id === work.commit.id ? {
+   ...commit, savedAt,
+   results: commit.results.map(result => result.entryId === entryId ? { ...result, status: 'done', completedOn: date } : result)
+  } : commit)
+ };
 }
 
 export function normalizeStatuses(entries: Entry[], commits: WorkCommit[] = [], migrateActive = false): Entry[] {
