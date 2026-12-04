@@ -8,7 +8,7 @@
  import { effortTotals, formatEffort, taskEffortKey } from '../enter/task/effort';
  import TaskEffort from '../enter/task/TaskEffort.svelte';
  import TaskMarkdown from '../enter/task/TaskMarkdown.svelte';
- import { completeTask, dateLabel, enterName, loadTask, saveTaskStory, taskPath, taskUrl, type Task } from '../enter/task/tasks';
+ import { completeTask, dateLabel, enterName, loadTask, saveTaskStory, taskUrl, type Task } from '../enter/task/tasks';
 
  import { openTaskNote, taskNoteDrafts, taskNoteKey, type TaskNote } from '../enter/task/task-notes';
 
@@ -33,7 +33,7 @@
  $: notes = taskNoteDrafts(documents, userId);
 
  function collectWork(drafts: Draft[], ownerId: number | undefined) {
-  const rows: (ReturnType<typeof openCommittedEnters>[number] & { draft: Draft; path: string; dueDate?: string })[] = [];
+  const rows: (ReturnType<typeof openCommittedEnters>[number] & { draft: Draft; dueDate?: string })[] = [];
   let unavailable = 0;
   for (const draft of drafts) {
    if (ownerId === undefined || draft.submitted_by !== ownerId || draft.doc_type !== workspaceType) continue;
@@ -42,14 +42,14 @@
     const entries = getVisibleEntries(tree.entries, new Set(tree.trashedIds));
     for (const work of openCommittedEnters(entries, tree.commits)) {
      rows.push({
-      ...work, draft, path: [draft.title, ...taskPath(entries, work.entry)].join(' › '),
+      ...work, draft,
       dueDate: work.status === 'done' ? undefined : work.commit.timing?.endDate || undefined
      });
     }
    } catch { unavailable += 1; }
   }
   rows.sort((a, b) => (a.dueDate ?? '9999').localeCompare(b.dueDate ?? '9999')
-   || a.path.localeCompare(b.path) || enterName(a.entry).localeCompare(enterName(b.entry)));
+   || a.draft.title.localeCompare(b.draft.title) || enterName(a.entry).localeCompare(enterName(b.entry)));
   return { rows, unavailable };
  }
 
@@ -116,9 +116,9 @@
  {#if rows.length}
   <div class="task-list" role="table" aria-label="Open committed work">
    <div class="task-row headings" role="row">
-    <span role="columnheader">Title</span><span role="columnheader">Path</span><span role="columnheader">Due date</span><span role="columnheader">Effort so far</span><span role="columnheader">Actions</span>
+    <span role="columnheader">Title</span><span role="columnheader">Due date</span><span role="columnheader">Effort so far</span><!-- <span role="columnheader">Actions</span> -->
    </div>
-   {#each rows as { draft, entry, path, dueDate, status, blockers } (`${draft.revision.document_id}:${entry.id}`)}
+   {#each rows as { draft, entry, dueDate, status, blockers } (`${draft.revision.document_id}:${entry.id}`)}
     {@const workspaceId = draft.revision.document_id}
     {@const privateNote = notes.get(taskNoteKey(workspaceId, entry.id))?.body_md}
     <div class="task-row" role="row">
@@ -133,17 +133,18 @@
        </div>
       {/if}
      </div>
-     <div class="task-path" role="cell">{path}</div>
      <div class="task-date" role="cell">{#if dueDate}<time datetime={dueDate}>{dateLabel(dueDate)}</time>{:else}No date{/if}</div>
      <div class="task-effort" role="cell">
       <span class="effort-label">Effort so far </span>
       {#if loading || $workspaceError}—{:else}{formatEffort(totals.get(taskEffortKey(workspaceId, entry.id)) ?? 0)}{/if}
      </div>
+     <!--
      <div class="row wrap task-actions" role="cell">
       {#each actions as option}
        <button type="button" class="button small" aria-haspopup="dialog" aria-label={`${option} for ${enterName(entry)}`} on:click={() => open(option, workspaceId, entry.id)}>{option}</button>
       {/each}
      </div>
+     -->
     </div>
    {/each}
   </div>
@@ -183,13 +184,12 @@
 
 <style>
  section { margin-block: 1rem; }
- .task-row { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) minmax(5rem, .55fr) minmax(5rem, .55fr) minmax(0, 1.45fr); gap: .75rem; border-bottom: 1px solid var(--line); padding: .75rem 0; align-items: start; overflow-wrap: anywhere; }
+ .task-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(6rem, .35fr) minmax(6rem, .35fr); gap: .75rem; border-bottom: 1px solid var(--line); padding: .75rem 0; align-items: start; overflow-wrap: anywhere; }
  .headings { font-weight: 650; }
  .task-name { position: relative; }
  .task-name > a { font-weight: 650; }
  small { display: block; margin-top: .25rem; }
  .effort-label { display: none; }
- .task-actions { gap: .3rem; }
  .note-preview { display: none; position: absolute; z-index: 2; inset-inline-start: 0; top: 100%; width: min(22rem, 75vw); max-height: 20rem; overflow: auto; background: #fffefa; }
  .task-name:hover .note-preview, .task-name:focus-within .note-preview { display: block; }
  .note-preview :global(img) { max-width: 100%; }
@@ -198,7 +198,7 @@
   .task-row { grid-template-columns: minmax(0, 1fr) auto; gap: .35rem .75rem; }
   .task-name { grid-column: 1; }
   .task-date { grid-column: 2; grid-row: 1; }
-  .task-path, .task-effort, .task-actions { grid-column: 1 / -1; }
+  .task-effort { grid-column: 1 / -1; }
   .effort-label { display: inline; font-weight: 600; }
   .headings { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); padding: 0; }
  }
