@@ -1,5 +1,5 @@
-import { finishCommittedEnter, openCommittedEnters } from '../entry-status';
-import { getVisibleEntries, openWorkspace, saveWorkspace, type WorkspaceTree } from '../workspaces';
+import { canComplete, finishCommittedEnter, openCommittedEnters } from '../entry-status';
+import { getVisibleEntries, openWorkspace, readWorkspaceTree, saveWorkspace, type WorkspaceTree } from '../workspaces';
 import type { Entry } from '../sample-tree';
 import type { Draft } from '$lib/types';
 
@@ -29,6 +29,10 @@ export const dateLabel = (value: string) => new Date(value + 'T00:00:00Z')
 
 export async function loadTask(workspaceId: string, entryId: number) {
  const { draft, tree } = await openWorkspace(workspaceId);
+ return taskFromWorkspace(draft, tree, entryId);
+}
+
+function taskFromWorkspace(draft: Draft, tree: WorkspaceTree, entryId: number) {
  const entries = getVisibleEntries(tree.entries, new Set(tree.trashedIds));
  const entry = entries.find(item => item.id === entryId);
  if (!entry) throw new Error('This Enter is no longer available.');
@@ -37,6 +41,15 @@ export async function loadTask(workspaceId: string, entryId: number) {
 }
 
 export type Task = Awaited<ReturnType<typeof loadTask>>;
+
+export async function editTask(task: Task, entry: Entry): Promise<Task> {
+ if (entry.status === 'Completed' && !canComplete(task.entries, task.entry.id)) {
+  throw new Error('Complete all subtasks before marking this Enter Completed.');
+ }
+ const tree = { ...task.tree, entries: task.tree.entries.map(item => item.id === task.entry.id ? entry : item) };
+ const draft = await saveWorkspace(task.draft.title, tree, task.draft, task.draft.revision.document_id);
+ return taskFromWorkspace(draft, readWorkspaceTree(draft), entry.id);
+}
 
 export function taskBody(entry: Entry) {
  return entry.md_body ?? entry.body_md ?? entry.notes;

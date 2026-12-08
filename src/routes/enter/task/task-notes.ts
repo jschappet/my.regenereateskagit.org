@@ -26,7 +26,7 @@ export function taskNoteDrafts(drafts: Draft[], ownerId: number | undefined) {
  return notes;
 }
 
-export async function openTaskNote(task: Task) {
+export async function openTaskNote(task: Pick<Task, 'draft' | 'entry'>) {
  const workspaceId = task.draft.revision.document_id;
  const entryId = task.entry.id;
  const id = await stableDocumentId(`${noteType}:${taskNoteKey(workspaceId, entryId)}`);
