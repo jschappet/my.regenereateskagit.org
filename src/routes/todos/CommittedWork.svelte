@@ -1,4 +1,6 @@
 <script lang="ts">
+ import { onMount } from 'svelte';
+ import type { Entry } from '../enter/sample-tree';
  import type { Draft } from '$lib/types';
  import { renderMarkdown } from '$lib/markdown.mjs';
  import { graph, message, notify, workspaceError } from '$lib/workspace';
@@ -28,29 +30,62 @@
  let error = '';
  let request = 0;
 
- $: ({ rows, unavailable } = collectWork(documents, userId));
+ type WorkRow = ReturnType<typeof openCommittedEnters>[number] & { dueDate?: string };
+ type WorkGroup = { draft: Draft; root: Entry; entries: Entry[]; rows: WorkRow[] };
+ let view: 'A' | 'B' = 'A';
+ onMount(() => {
+  if (sessionStorage.getItem('committed-work-view') === 'B') view = 'B';
+ });
+
+ function selectView(next: typeof view) {
+  view = next;
+  sessionStorage.setItem('committed-work-view', next);
+ }
+
+ $: ({ groups, unavailable } = collectWork(documents, userId));
  $: totals = effortTotals($graph.work);
  $: notes = taskNoteDrafts(documents, userId);
 
  function collectWork(drafts: Draft[], ownerId: number | undefined) {
-  const rows: (ReturnType<typeof openCommittedEnters>[number] & { draft: Draft; dueDate?: string })[] = [];
+  const groups: WorkGroup[] = [];
   let unavailable = 0;
   for (const draft of drafts) {
    if (ownerId === undefined || draft.submitted_by !== ownerId || draft.doc_type !== workspaceType) continue;
    try {
     const tree = readWorkspaceTree(draft);
     const entries = getVisibleEntries(tree.entries, new Set(tree.trashedIds));
+    const byId = new Map(entries.map(entry => [entry.id, entry]));
+    const byRoot = new Map<number, WorkGroup>();
+    function groupFor(entry: Entry) {
+     let root = entry;
+     while (root.parentId !== null) root = byId.get(root.parentId)!;
+     const group = byRoot.get(root.id) ?? { draft, root, entries: [], rows: [] };
+     byRoot.set(root.id, group);
+     return group;
+    }
+    for (const entry of entries) groupFor(entry).entries.push(entry);
     for (const work of openCommittedEnters(entries, tree.commits)) {
-     rows.push({
-      ...work, draft,
-      dueDate: work.status === 'done' ? undefined : work.commit.timing?.endDate || undefined
+     groupFor(work.entry).rows.push({
+      ...work, dueDate: work.status === 'done' ? undefined : work.commit.timing?.endDate || undefined
      });
+    }
+    for (const group of byRoot.values()) {
+     if (!group.rows.length) continue;
+     group.rows.sort((a, b) => compareDates(a, b) || enterName(a.entry).localeCompare(enterName(b.entry)));
+     groups.push(group);
     }
    } catch { unavailable += 1; }
   }
-  rows.sort((a, b) => (a.dueDate ?? '9999').localeCompare(b.dueDate ?? '9999')
-   || a.draft.title.localeCompare(b.draft.title) || enterName(a.entry).localeCompare(enterName(b.entry)));
-  return { rows, unavailable };
+  groups.sort((a, b) => compareDates(a.rows[0], b.rows[0]) || enterName(a.root).localeCompare(enterName(b.root)));
+  return { groups, unavailable };
+ }
+
+ function effortLabel(minutes: number, unavailable: boolean) {
+  return unavailable ? '—' : formatEffort(minutes);
+ }
+
+ function compareDates(a: WorkRow, b: WorkRow) {
+  return (a.dueDate ?? '9999').localeCompare(b.dueDate ?? '9999');
  }
 
  async function open(next: Action, workspace: string, id: number) {
@@ -103,53 +138,83 @@
  }
 </script>
 
-<section aria-labelledby="committed-heading">
- <h2 id="committed-heading">Committed work</h2>
- {#if loading && !rows.length}
+<section aria-label="Committed work">
+ <div class="row wrap view-switch" role="group" aria-label="Committed work view">
+  <button type="button" class="button small" class:primary={view === 'A'} aria-pressed={view === 'A'} on:click={() => selectView('A')}>A · Task rows</button>
+  <button type="button" class="button small" class:primary={view === 'B'} aria-pressed={view === 'B'} on:click={() => selectView('B')}>B · Main Enters</button>
+ </div>
+ {#if loading && !groups.length}
   <p role="status">Loading committed work…</p>
- {:else if !rows.length && !unavailable}
+ {:else if !groups.length && !unavailable}
   <p class="panel">No open committed work in your <a class="text-link" href="/enter/">Enter Workspaces</a>.</p>
  {/if}
  {#if unavailable}
   <p class="alert" role="alert">Couldn’t load committed work from {unavailable} {unavailable === 1 ? 'workspace' : 'workspaces'}.</p>
  {/if}
- {#if rows.length}
-  <div class="task-list" role="table" aria-label="Open committed work">
-   <div class="task-row headings" role="row">
-    <span role="columnheader">Title</span><span role="columnheader">Due date</span><span role="columnheader">Effort so far</span><!-- <span role="columnheader">Actions</span> -->
+ {#each groups as { draft, root, entries, rows } (taskEffortKey(draft.revision.document_id, root.id))}
+  {@const workspaceId = draft.revision.document_id}
+  {@const rootWork = rows.find(row => row.entry.id === root.id)}
+  {@const taskRows = view === 'A' ? rows : rows.filter(row => row !== rootWork)}
+  <div class="work-group" class:main-enter={view === 'B'}>
+   <div class="group-heading">
+    <h3><a class="text-link" href={taskUrl(workspaceId, root.id)}>{enterName(root)}</a></h3>
+    {#if draft.title !== enterName(root)}<small>{draft.title}</small>{/if}
+    {#if view === 'B'}
+     <p><strong>Total effort</strong> {effortLabel(entries.reduce((sum, entry) => sum + (totals.get(taskEffortKey(workspaceId, entry.id)) ?? 0), 0), loading || !!$workspaceError)}</p>
+     {#if rootWork}
+      <div class="row wrap root-details">
+       {#if rootWork.dueDate}<span>Due <time datetime={rootWork.dueDate}>{dateLabel(rootWork.dueDate)}</time></span>{/if}
+       {@render taskStatus(rootWork)}
+      </div>
+     {/if}
+     {@render notePreview(workspaceId, root.id)}
+    {/if}
    </div>
-   {#each rows as { draft, entry, dueDate, status, blockers } (`${draft.revision.document_id}:${entry.id}`)}
-    {@const workspaceId = draft.revision.document_id}
-    {@const privateNote = notes.get(taskNoteKey(workspaceId, entry.id))?.body_md}
-    <div class="task-row" role="row">
-     <div class="task-name" role="cell">
-      <a class="text-link" href={taskUrl(workspaceId, entry.id)}>{enterName(entry)}</a>
-      {#if status === 'postponed'}<small>Postponed</small>{/if}
-      {#if blockers.length}<small>Waiting on {blockers.map(enterName).join(', ')}</small>{/if}
-      {#if privateNote?.trim()}
-       <div class="note-preview panel invitation-body">
-        <strong>Private notes</strong>
-        {@html renderMarkdown(privateNote)}
-       </div>
-      {/if}
+   {#if taskRows.length}
+    <div class="task-list" role="table" aria-label={view === 'B' ? `Subtasks of ${enterName(root)}` : `Tasks for ${enterName(root)}`}>
+     <div class="task-row headings" role="row">
+      <span role="columnheader">{view === 'B' ? 'Subtask' : 'Title'}</span>
+      <span role="columnheader">Due date</span>
+      <span role="columnheader">Effort so far</span>
      </div>
-     <div class="task-date" role="cell">{#if dueDate}<time datetime={dueDate}>{dateLabel(dueDate)}</time>{:else}No date{/if}</div>
-     <div class="task-effort" role="cell">
-      <span class="effort-label">Effort so far </span>
-      {#if loading || $workspaceError}—{:else}{formatEffort(totals.get(taskEffortKey(workspaceId, entry.id)) ?? 0)}{/if}
-     </div>
-     <!--
-     <div class="row wrap task-actions" role="cell">
-      {#each actions as option}
-       <button type="button" class="button small" aria-haspopup="dialog" aria-label={`${option} for ${enterName(entry)}`} on:click={() => open(option, workspaceId, entry.id)}>{option}</button>
-      {/each}
-     </div>
-     -->
+     {#each taskRows as row (row.entry.id)}
+      {@render taskRow(workspaceId, row)}
+     {/each}
     </div>
-   {/each}
+   {/if}
+  </div>
+ {/each}
+</section>
+
+{#snippet taskStatus(row: WorkRow)}
+ {#if row.status === 'postponed'}<small>Postponed</small>{/if}
+ {#if row.blockers.length}<small>Waiting on {row.blockers.map(enterName).join(', ')}</small>{/if}
+{/snippet}
+
+{#snippet notePreview(workspaceId: string, entryId: number)}
+ {@const privateNote = notes.get(taskNoteKey(workspaceId, entryId))?.body_md}
+ {#if privateNote?.trim()}
+  <div class="note-preview panel invitation-body">
+   <strong>Private notes</strong>
+   {@html renderMarkdown(privateNote)}
   </div>
  {/if}
-</section>
+{/snippet}
+
+{#snippet taskRow(workspaceId: string, row: WorkRow)}
+ <div class="task-row" role="row">
+  <div class="task-name" role="cell">
+   <a class="text-link" href={taskUrl(workspaceId, row.entry.id)}>{enterName(row.entry)}</a>
+   {@render taskStatus(row)}
+   {@render notePreview(workspaceId, row.entry.id)}
+  </div>
+  <div class="task-date" role="cell">{#if row.dueDate}<time datetime={row.dueDate}>{dateLabel(row.dueDate)}</time>{:else}No date{/if}</div>
+  <div class="task-effort" role="cell">
+   <span class="effort-label">Effort so far </span>
+   {effortLabel(totals.get(taskEffortKey(workspaceId, row.entry.id)) ?? 0, loading || !!$workspaceError)}
+  </div>
+ </div>
+{/snippet}
 
 <dialog class="modal" bind:this={dialog} aria-labelledby="todo-action" on:cancel|preventDefault={close}>
  <h2 id="todo-action">{action}</h2>
@@ -184,6 +249,15 @@
 
 <style>
  section { margin-block: 1rem; }
+ .view-switch { margin-block: .5rem; }
+ .work-group { border: 1px solid var(--line); border-radius: .75rem; margin-block: 1rem; }
+ .group-heading { position: relative; padding: .85rem 1rem; background: #f4f6ef; border-radius: .75rem .75rem 0 0; overflow-wrap: anywhere; }
+ .group-heading h3, .group-heading p { margin: 0; }
+ .group-heading p { margin-top: .4rem; }
+ .root-details { margin-top: .25rem; }
+ .task-list { padding: 0 1rem; }
+ .main-enter .task-list { margin-inline-start: .85rem; border-inline-start: 2px solid var(--line); }
+ .task-row:last-child { border-bottom: 0; }
  .task-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(6rem, .35fr) minmax(6rem, .35fr); gap: .75rem; border-bottom: 1px solid var(--line); padding: .75rem 0; align-items: start; overflow-wrap: anywhere; }
  .headings { font-weight: 650; }
  .task-name { position: relative; }
@@ -191,7 +265,7 @@
  small { display: block; margin-top: .25rem; }
  .effort-label { display: none; }
  .note-preview { display: none; position: absolute; z-index: 2; inset-inline-start: 0; top: 100%; width: min(22rem, 75vw); max-height: 20rem; overflow: auto; background: #fffefa; }
- .task-name:hover .note-preview, .task-name:focus-within .note-preview { display: block; }
+ .task-name:hover .note-preview, .task-name:focus-within .note-preview, .group-heading:hover .note-preview, .group-heading:focus-within .note-preview { display: block; }
  .note-preview :global(img) { max-width: 100%; }
  .dialog-actions { margin-top: .75rem; }
  @media (max-width: 980px) {
@@ -202,5 +276,5 @@
   .effort-label { display: inline; font-weight: 600; }
   .headings { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); padding: 0; }
  }
- @media (hover: none) { .task-name:hover .note-preview, .task-name:focus-within .note-preview { display: none; } }
+ @media (hover: none) { .task-name:hover .note-preview, .task-name:focus-within .note-preview, .group-heading:hover .note-preview, .group-heading:focus-within .note-preview { display: none; } }
 </style>
