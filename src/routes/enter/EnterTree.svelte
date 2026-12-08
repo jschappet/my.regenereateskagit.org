@@ -5,7 +5,7 @@
  import type { Snippet } from 'svelte';
 
  export let entries: Entry[];
- export let workSetLink: (id: number) => string | undefined = () => undefined;
+ export let taskLink: (id: number) => string | undefined = () => undefined;
  export let activeId: number;
  export let select: (id: number) => void;
  export let openEditor: ((id: number) => void) | undefined = undefined;
@@ -26,14 +26,16 @@
       <button type="button" class="text-button" aria-current={activeId === entry.id ? 'true' : undefined} on:click={() => select(entry.id)}>
        {entry.interest.trim() || 'Untitled Enter'}
       </button>
-      <EnterStatusBadge status={entry.status} href={workSetLink(entry.id)} />
+      {#if entry.status !== 'In Progress' || entry.parentId === null}
+       <EnterStatusBadge status={entry.status} href={taskLink(entry.id)} linkLabel="In Progress: open task page" />
+      {/if}
       {#if openEditor}
        <button type="button" class="icon-button" aria-label={`Edit ${entry.interest.trim() || 'Enter'}`} on:click={() => openEditor?.(entry.id)}>✎</button>
       {/if}
      </div>
      <EnterNotesPreview notes={entry.notes} />
     {/if}
-    <svelte:self {entries} {activeId} {workSetLink} {select} {openEditor} {editEntry} parentId={entry.id} />
+    <svelte:self {entries} {activeId} {taskLink} {select} {openEditor} {editEntry} parentId={entry.id} />
    </li>
   {/each}
  </ul>

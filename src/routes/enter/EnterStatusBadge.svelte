@@ -2,10 +2,11 @@
  import type { EnterStatus } from './entry-status';
  export let status: EnterStatus;
  export let href: string | undefined = undefined;
+ export let linkLabel = "In Progress: open current work set";
 </script>
 
 {#if status === 'In Progress' && href}
- <a data-status={status} {href} aria-label="In Progress: open current work set">{status}</a>
+ <a data-status={status} {href} aria-label={linkLabel}>{status}</a>
 {:else}
  <span data-status={status}>{status}</span>
 {/if}

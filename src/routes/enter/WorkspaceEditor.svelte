@@ -5,13 +5,14 @@
  import EnterLocationWidget from '$lib/EnterLocationWidget.svelte';
  import TagEditor from '$lib/TagEditor.svelte';
  import EnterStatusBadge from './EnterStatusBadge.svelte';
- import { canComplete, canDo, currentWorkSets, enterStatuses, type EnterStatus } from './entry-status';
+ import { canComplete, canDo, enterStatuses, type EnterStatus } from './entry-status';
  import EnterTree from './EnterTree.svelte';
  import { moveDestinations } from './move-entry';
  import type { Draft } from '$lib/types';
  import { ApiError, message } from '$lib/workspace';
+ import { taskUrl } from './task/tasks';
  import type { Entry } from './sample-tree';
- import { getVisibleEntries, reconcileCompletion, saveWorkspace, workSetUrl, type WorkspaceTree } from './workspaces';
+ import { getVisibleEntries, reconcileCompletion, saveWorkspace, type WorkspaceTree } from './workspaces';
 
  export let draft: Draft;
  export let initialTree: WorkspaceTree;
@@ -44,16 +45,14 @@
  $: canStartDo = visibleIds.has(activeId) && canDo(entries[activeIndex]);
  $: canCompleteEdit = editIndex >= 0 && canComplete(visibleEntries, entries[editIndex].id);
  $: destinations = moveDestinations(visibleEntries, activeId);
- $: currentSets = currentWorkSets(initialTree.commits);
- $: workSetLink = linkToWorkSet(currentSets);
 
  $: snapshot = JSON.stringify({ ...initialTree, entries, trashedIds });
  $: dirty = snapshot !== savedSnapshot;
  const autosave = useAutosave(() => snapshot !== savedSnapshot, save);
  $: autosave.schedule(dirty, !!storageError);
 
- function linkToWorkSet(sets: Map<number, string>) {
-  return (id: number) => workSetUrl(workspaceId, sets.get(id));
+ function taskLink(id: number) {
+  return taskUrl(workspaceId, id);
  }
 
  function selectEntry(id: number) {
@@ -189,7 +188,7 @@
  </header>
 
  <div class="panel inline-tree" hidden={!visibleEntries.length}>
-  <EnterTree entries={visibleEntries} {activeId} {workSetLink} {openEditor} select={selectEntry}>
+  <EnterTree entries={visibleEntries} {activeId} {taskLink} {openEditor} select={selectEntry}>
    {#snippet editEntry()}
      <section class="enter-card" class:collapsed={!expanded} aria-label="Enter details">
       <div class="active-title">
@@ -198,7 +197,9 @@
          <span aria-hidden="true">{expanded ? '▾' : '▸'}</span>
          {entries[activeIndex].interest.trim() || 'Untitled Enter'}
         </button>
-        <EnterStatusBadge status={entries[activeIndex].status} href={workSetLink(activeId)} />
+        {#if entries[activeIndex].status !== 'In Progress' || entries[activeIndex].parentId === null}
+         <EnterStatusBadge status={entries[activeIndex].status} href={taskLink(activeId)} linkLabel="In Progress: open task page" />
+        {/if}
         <button type="button" class="icon-button edit-name" aria-label="Edit Enter" title="Edit Enter" on:click={() => openEditor(activeId)}>
          <span aria-hidden="true">✎</span>
         </button>
@@ -239,7 +240,7 @@
     {#each trashEntries as entry (entry.id)}
      <li>
       <span>{entry.interest.trim() || 'Untitled Enter'}</span>
-      <EnterStatusBadge status={entry.status} href={workSetLink(entry.id)} />
+      {#if entry.status !== 'In Progress'}<EnterStatusBadge status={entry.status} />{/if}
       {#if entry.parentId !== null && !visibleIds.has(entry.parentId)}
        <small>Restore its parent first.</small>
       {:else}
@@ -300,7 +301,7 @@
 
  <dialog class="modal" bind:this={tree} aria-labelledby="tree-heading">
   <h2 id="tree-heading">Enter tree</h2>
-  <EnterTree entries={visibleEntries} {activeId} {workSetLink} select={(id) => { selectEntry(id); tree.close(); }} />
+  <EnterTree entries={visibleEntries} {activeId} {taskLink} select={(id) => { selectEntry(id); tree.close(); }} />
   <button type="button" class="button" on:click={() => tree.close()}>Close</button>
  </dialog>
 </main>

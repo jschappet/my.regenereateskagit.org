@@ -53,11 +53,8 @@
 </script>
 
 <header>
- <div class="row wrap between">
-  <p class="fine">{draft.title}{#each path as name} › {name}{/each}</p>
-  <button type="button" class="button small" aria-haspopup="dialog" on:click={openEditor}>Edit Enter</button>
- </div>
- <h1>{enterName(task.entry)}</h1>
+ <h1>{enterName(task.entry)}  <button type="button" class="button small" aria-haspopup="dialog" on:click={openEditor}>Edit Enter</button>
+</h1>
  <div class="row wrap">
   <EnterStatusBadge status={task.entry.status} href={workSetUrl(workspaceId, task.work?.commit.id)} />
   {#if dueDate}<span>Due <time datetime={dueDate}>{dateLabel(dueDate)}</time></span>{/if}
