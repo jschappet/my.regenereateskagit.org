@@ -76,6 +76,8 @@ const groups = [
  }
 ];
 
+export type EnterPhoto = { url: string; description: string };
+
 export type Entry = {
  id: number;
  parentId: number | null;
@@ -86,6 +88,7 @@ export type Entry = {
  notes: string;
  md_body?: string;
  body_md?: string;
+ photos?: EnterPhoto[];
 };
 
 export function createSampleTree(): Entry[] {

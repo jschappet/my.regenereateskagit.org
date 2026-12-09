@@ -2,7 +2,7 @@
  import { tick } from 'svelte';
  import type { Draft } from '$lib/types';
  import { ApiError, message } from '$lib/workspace';
- import { getVisibleEntries, reconcileCompletion, saveWorkspace, workspaceUrl, type CommitResult, type WorkCommit, type WorkspaceTree } from '../workspaces';
+ import { getVisibleEntries, hasStoryDraft, reconcileCompletion, saveWorkspace, workspaceUrl, type CommitResult, type WorkCommit, type WorkspaceTree } from '../workspaces';
  import { useAutosave } from '../autosave';
  import { applyCommitStatuses, canComplete, incompleteDescendants } from '../entry-status';
  import CommitPhoto from './CommitPhoto.svelte';
@@ -28,7 +28,7 @@
  $: projectedEntries = entriesAfterCommit(tree, commit, savedCommit);
  $: visibleProjectedEntries = getVisibleEntries(projectedEntries, new Set(tree.trashedIds));
  $: blockers = pending ? incompleteDescendants(visibleProjectedEntries, pending.entryId) : [];
- $: canMarkDone = !!pending && canComplete(visibleProjectedEntries, pending.entryId);
+ $: canMarkDone = !!pending && (pending.status === 'done' || canComplete(visibleProjectedEntries, pending.entryId));
  $: taskResults = commit.results.filter(result => result.entryId !== commit.startingEnterId);
 
  $: snapshot = JSON.stringify(commit);
@@ -59,6 +59,7 @@
   if (!pending || uploads || (status !== 'done' && status !== 'postponed')) return;
   if (status === 'done' && !canMarkDone) return;
   const updated: CommitResult = { ...pending, status };
+  if (status !== pending.status) delete updated.excludedDescendants;
   commit = {
    ...commit,
    results: commit.results.map(result => result.entryId === updated.entryId ? updated : result)
@@ -70,7 +71,8 @@
   const commits = workspace.commits ?? [];
   const index = commits.findIndex(item => item.id === updated.id);
   const updatedEntries = applyCommitStatuses(workspace.entries, updated, previous, index < 0 ? [] : commits.slice(index + 1));
-  return reconcileCompletion(updatedEntries, workspace.trashedIds);
+  const updatedCommits = index < 0 ? [...commits, updated] : commits.map(item => item.id === updated.id ? updated : item);
+  return reconcileCompletion(updatedEntries, workspace.trashedIds, undefined, updatedCommits);
  }
 
  async function save() {
@@ -120,7 +122,7 @@
   <p class="fine" role="status">{saving ? 'Saving…' : error ? 'Changes could not be saved' : !savedCommit ? 'Ready to commit' : dirty ? 'Saving soon…' : 'Saved'}</p>
   <div class="row wrap">
    {#if !dirty}
-    <a class="button" href={`/enter/story/?${new URLSearchParams({workspace: workspaceId, commit: commit.id})}`}>{commit.storyMarkdown === undefined ? 'Create a story' : 'Open story'}</a>
+    <a class="button" href={`/enter/story/?${new URLSearchParams({workspace: workspaceId, commit: commit.id})}`}>{hasStoryDraft(commit) ? 'Open story' : 'Create a story'}</a>
    {/if}
    {#if !savedCommit}
     <button class="button primary" type="button" on:click={commitWorkSet} disabled={saving || uploads > 0}>Commit work set</button>
@@ -183,7 +185,7 @@
     </div>
    </div>
    <p class="fine">Anyone with a photo link may be able to view it.</p>
-   {#if blockers.length}
+   {#if !canMarkDone && blockers.length}
     <p class="fine">Complete these subtasks before marking this Enter done.</p>
     <ul class="fine">
      {#each blockers as task (task.id)}

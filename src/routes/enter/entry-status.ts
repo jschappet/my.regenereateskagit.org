@@ -51,6 +51,50 @@ export function finishCommittedEnter(tree: WorkspaceTree, visible: Entry[], entr
  };
 }
 
+export function taskWorkCommit(commits: WorkCommit[] = [], entryId: number) {
+ return commits.findLast(commit => commit.startingEnterId === entryId || commit.results.some(result => result.entryId === entryId));
+}
+
+export function workCompletionEntries(entries: Entry[], entryId: number, commits: WorkCommit[] = []) {
+ const commit = taskWorkCommit(commits, entryId);
+ const selected = new Set(commit?.results.map(result => result.entryId));
+ const latest = latestWorkResults(commits);
+ return getBranch(entries, entryId).filter(entry => canDo(entry) && (
+  entry.id === entryId || !selected.size || (selected.has(entry.id) && latest.get(entry.id)?.commit === commit)
+ ));
+}
+
+export function finishWorkSet(tree: WorkspaceTree, visible: Entry[], entryId: number, postponed: Set<number>, date: string, savedAt: string, commit: WorkCommit): WorkspaceTree {
+ const selected = workCompletionEntries(visible, entryId, tree.commits);
+ if (!selected.some(entry => entry.id === entryId)) throw new Error('This work is no longer open.');
+ const outcomes = new Map(selected.map(entry => [entry.id, entry.id !== entryId && postponed.has(entry.id) ? 'postponed' : 'done'] as const));
+ const results = new Map(commit.results.map(result => [result.entryId, result]));
+ for (const entry of selected) {
+  const status = outcomes.get(entry.id)!;
+  const previous = results.get(entry.id);
+  const excludedDescendants = status === 'done' ? getBranch(visible, entry.id)
+   .filter(child => child.id !== entry.id && child.status !== 'Completed' && outcomes.get(child.id) !== 'done')
+   .map(child => child.id) : undefined;
+  results.set(entry.id, {
+   notes: '', actualMinutes: null, beforePhoto: '', afterPhoto: '', ...previous,
+   entryId: entry.id, status, completedOn: status === 'done' ? previous?.completedOn || date : '',
+   excludedDescendants
+  });
+ }
+ const updated = { ...commit, savedAt, results: [...results.values()] };
+ const commits = tree.commits ?? [];
+ return {
+  ...tree,
+  entries: tree.entries.map(entry => {
+   const outcome = outcomes.get(entry.id);
+   return outcome ? { ...entry, status: resultStatuses[outcome] } : entry;
+  }),
+  commits: commits.some(item => item.id === commit.id)
+   ? commits.map(item => item.id === commit.id ? updated : item)
+   : [...commits, updated]
+ };
+}
+
 export function normalizeStatuses(entries: Entry[], commits: WorkCommit[] = [], migrateActive = false): Entry[] {
  const historicalStatuses = new Map<number, EnterStatus>();
  for (const commit of [...commits].sort((a, b) => Date.parse(a.savedAt) - Date.parse(b.savedAt))) {
@@ -90,14 +134,24 @@ export function canComplete(entries: Entry[], entryId: number) {
  return branch.length > 0 && branch.every(entry => entry.id === entryId || entry.status === 'Completed');
 }
 
-export function reopenIncompleteParents(entries: Entry[], visible: Entry[], newParentId?: number | null): Entry[] {
+export function reopenIncompleteParents(entries: Entry[], visible: Entry[], newParentId?: number | null, commits: WorkCommit[] = []): Entry[] {
  const byId = new Map(visible.map(entry => [entry.id, entry]));
  const incompleteAncestors = new Set<number>();
+ const exclusions = new Map<number, Set<number>>();
+ for (const commit of commits) {
+  for (const result of commit.results) {
+   if (result.status === 'done' && result.excludedDescendants?.length) {
+    exclusions.set(result.entryId, new Set(result.excludedDescendants));
+   } else {
+    exclusions.delete(result.entryId);
+   }
+  }
+ }
  for (const entry of visible) {
   if (entry.status === 'Completed' && entry.id !== newParentId) continue;
   let parentId = entry.parentId;
-  while (parentId !== null && !incompleteAncestors.has(parentId)) {
-   incompleteAncestors.add(parentId);
+  while (parentId !== null) {
+   if (!exclusions.get(parentId)?.has(entry.id)) incompleteAncestors.add(parentId);
    parentId = byId.get(parentId)?.parentId ?? null;
   }
  }

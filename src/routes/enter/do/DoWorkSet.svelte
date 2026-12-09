@@ -94,7 +94,7 @@
   const updatedEntries = existing ? tree.entries.map(item => item.id === entry.id ? entry : item) : [...tree.entries, entry];
   const updated = {
    ...tree,
-   entries: reconcileCompletion(updatedEntries, tree.trashedIds, existing ? undefined : entry.parentId)
+   entries: reconcileCompletion(updatedEntries, tree.trashedIds, existing ? undefined : entry.parentId, tree.commits)
   };
   saving = true;
   error = '';
@@ -160,7 +160,7 @@
    <TagEditor bind:tags={pending.tags} disabled={saving} />
    <p>Location</p>
    <EnterLocationWidget bind:location={pending.location} disabled={saving} />
-   <label>Notes <textarea rows="3" bind:value={pending.notes} disabled={saving}></textarea></label>
+   <label>Details <textarea rows="3" bind:value={pending.notes} disabled={saving}></textarea></label>
    {#if error}<p class="alert" role="alert">{error}</p>{/if}
    <div class="row wrap">
     <button type="submit" class="button primary" disabled={saving || !pending.interest.trim()}>{saving ? 'Saving…' : 'Done'}</button>

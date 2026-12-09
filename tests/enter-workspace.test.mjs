@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { applyCommitStatuses, canComplete, canDo, currentWorkSets, enterStatuses, finishCommittedEnter, getBranch, getDoEntries, normalizeStatuses, openCommittedEnters, reopenIncompleteParents } from '../src/routes/enter/entry-status.ts';
+import { applyCommitStatuses, canComplete, canDo, currentWorkSets, enterStatuses, finishCommittedEnter, finishWorkSet, workCompletionEntries, getBranch, getDoEntries, normalizeStatuses, openCommittedEnters, reopenIncompleteParents } from '../src/routes/enter/entry-status.ts';
 
 test('legacy Enters inherit their latest recorded outcome and explicit statuses take priority', () => {
  const entries = [{ id: 1 }, { id: 2 }, { id: 3 }, { id: 4, status: 'Shared' }];
@@ -125,4 +125,31 @@ test('quick complete updates only the selected Enter and its latest work set aft
  assert.equal(withChildDone.commits[0], commits[0]);
  assert.deepEqual(withChildDone.commits[1].results[1], { entryId: 2, status: 'done', completedOn: '2026-12-04' });
  assert.equal(finish(withChildDone, 1).entries[0].status, 'Completed');
+});
+
+test('task completion saves the selected work set and preserves postponed and unselected descendants', () => {
+ const entries = [
+  { id: 1, parentId: null, status: 'In Progress' },
+  { id: 2, parentId: 1, status: 'In Progress' },
+  { id: 3, parentId: 2, status: 'In Progress' },
+  { id: 4, parentId: 1, status: 'Active' },
+  { id: 5, parentId: 1, status: 'Completed' }
+ ];
+ const commit = {
+  id: 'set', startingEnterId: 1, storyMarkdown: 'Story in progress',
+  results: [1, 2, 3, 5].map(entryId => ({ entryId, status: entryId === 5 ? 'done' : '', notes: 'Field note' }))
+ };
+ const tree = { entries, commits: [commit] };
+ assert.deepEqual(workCompletionEntries(entries, 1, tree.commits).map(entry => entry.id), [1, 2, 3]);
+ const updated = finishWorkSet(tree, entries, 1, new Set([3]), '2026-12-09', '2026-12-09T20:00:00Z', commit);
+ assert.deepEqual(updated.entries.map(entry => entry.status), ['Completed', 'Completed', 'Pending', 'Active', 'Completed']);
+ assert.deepEqual(reopenIncompleteParents(updated.entries, updated.entries, undefined, updated.commits), updated.entries);
+ assert.equal(updated.commits[0].storyMarkdown, commit.storyMarkdown);
+ assert.equal(updated.commits[0].results[1].notes, 'Field note');
+ assert.equal(updated.commits[0].results[1].completedOn, '2026-12-09');
+ assert.equal(updated.commits[0].results[2].completedOn, '');
+ assert.equal(updated.commits[0].results[3], commit.results[3]);
+ const withNewWork = [...updated.entries, { id: 6, parentId: 2, status: 'Active' }];
+ assert.deepEqual(reopenIncompleteParents(withNewWork, withNewWork, undefined, updated.commits).slice(0, 2).map(entry => entry.status),
+  ['Active', 'Active']);
 });

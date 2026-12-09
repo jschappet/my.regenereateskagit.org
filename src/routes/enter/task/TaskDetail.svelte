@@ -1,18 +1,24 @@
 <script lang="ts">
+ import { goto } from '$app/navigation';
+ import { washingtonDate } from '$lib/timesheet.mjs';
  import { tick } from 'svelte';
  import { renderMarkdown } from '$lib/markdown.mjs';
  import EnterLocationWidget from '$lib/EnterLocationWidget.svelte';
  import TagEditor from '$lib/TagEditor.svelte';
  import { message } from '$lib/workspace';
- import type { Entry } from '../sample-tree';
- import { canComplete, enterStatuses, getBranch, type EnterStatus } from '../entry-status';
+ import type { EnterPhoto, Entry } from '../sample-tree';
+ import { canComplete, canDo, enterStatuses, getBranch, workCompletionEntries, type EnterStatus } from '../entry-status';
  import TaskNotes from './TaskNotes.svelte';
+ import SubtaskPhotos from './SubtaskPhotos.svelte';
  import EnterStatusBadge from '../EnterStatusBadge.svelte';
  import { workSetUrl } from '../workspaces';
- import { dateLabel, editTask, enterName, taskBody, taskPath, type Task } from './tasks';
+ import { addTaskPhoto, dateLabel, editTask, enterName, prepareTaskStory, storyUrl, taskBody, taskPath, type Task } from './tasks';
 
  export let task: Task;
  let editDialog: HTMLDialogElement;
+ let completionDialog: HTMLDialogElement;
+ let postponed = new Set<number>();
+ let actionError = '';
  let editing: Entry | undefined;
  let saving = false;
  let error = '';
@@ -28,7 +34,31 @@
  $: workspaceId = draft.revision.document_id;
  $: path = taskPath(task.entries, task.entry);
  $: dueDate = task.work?.status !== 'done' ? task.work?.commit.timing?.endDate : undefined;
- $: canMarkComplete = canComplete(task.entries, task.entry.id);
+ $: canMarkComplete = task.entry.status === 'Completed' || canComplete(task.entries, task.entry.id);
+ $: reviewEntries = workCompletionEntries(task.entries, task.entry.id, task.tree.commits)
+  .filter(entry => entry.id !== task.entry.id);
+
+ function reviewCompletion() {
+  postponed = new Set();
+  actionError = '';
+  completionDialog.showModal();
+ }
+
+ async function openStory(complete: boolean) {
+  if (saving) return;
+  saving = true;
+  actionError = '';
+  try {
+   const commitId = await prepareTaskStory(task, washingtonDate(), complete ? postponed : undefined);
+   if (complete) completionDialog.close();
+   await goto(storyUrl(workspaceId, commitId, task.entry.id));
+  } catch (cause) {
+   actionError = message(cause);
+  } finally {
+   saving = false;
+  }
+ }
+
 
  async function openEditor() {
   editing = { ...task.entry, tags: [...task.entry.tags] };
@@ -46,6 +76,15 @@
    editDialog.close();
   } catch (cause) {
    error = message(cause);
+  } finally {
+   saving = false;
+  }
+ }
+ async function savePhoto(entryId: number, photo: EnterPhoto) {
+  if (saving) throw new Error('Wait for the current save to finish, then try again.');
+  saving = true;
+  try {
+   task = await addTaskPhoto(task, entryId, photo);
   } finally {
    saving = false;
   }
@@ -77,10 +116,55 @@
      <EnterStatusBadge status={entry.status} />
     </div>
     <TaskNotes {task} {entry} />
+    <SubtaskPhotos {entry} persist={photo => savePhoto(entry.id, photo)} />
    </article>
   {/each}
  </section>
+{:else}
+ <section class="panel" aria-label="Task notes and photos">
+  <TaskNotes {task} entry={task.entry} />
+  <SubtaskPhotos entry={task.entry} persist={photo => savePhoto(task.entry.id, photo)} />
+ </section>
 {/if}
+
+<footer class="row wrap task-actions">
+ {#if canDo(task.entry)}
+  <button type="button" class="button primary" aria-haspopup="dialog" disabled={saving} on:click={reviewCompletion}>Complete Work</button>
+ {/if}
+ <button type="button" class="button" disabled={saving} on:click={() => openStory(false)}>Draft Story</button>
+ {#if actionError}<p class="alert" role="alert">{actionError}</p>{/if}
+</footer>
+
+<dialog class="modal" bind:this={completionDialog} aria-labelledby="complete-work-heading" on:cancel={event => { if (saving) event.preventDefault(); }}>
+ <form on:submit|preventDefault={() => openStory(true)}>
+  <h2 id="complete-work-heading">Complete Work</h2>
+  <p>Mark <strong>{enterName(task.entry)}</strong> complete.</p>
+  {#if reviewEntries.length}
+   <fieldset disabled={saving}>
+    <legend>Subtasks in this work set</legend>
+    <p class="fine">Postpone any work you want to return to later.</p>
+    {#each reviewEntries as entry (entry.id)}
+     <label class="row wrap between">
+      <span>{enterName(entry)}</span>
+      <select aria-label={`Outcome for ${enterName(entry)}`} value={postponed.has(entry.id) ? 'postponed' : 'completed'}
+       on:change={event => {
+        if (event.currentTarget.value === 'postponed') postponed.add(entry.id);
+        else postponed.delete(entry.id);
+       }}>
+       <option value="completed">Completed</option>
+       <option value="postponed">Postponed</option>
+      </select>
+     </label>
+    {/each}
+   </fieldset>
+  {/if}
+  {#if actionError}<p class="alert" role="alert">{actionError}</p>{/if}
+  <div class="row wrap">
+   <button type="submit" class="button primary" disabled={saving}>{saving ? 'Saving…' : 'Complete Work and Draft Story'}</button>
+   <button type="button" class="button" disabled={saving} on:click={() => completionDialog.close()}>Cancel</button>
+  </div>
+ </form>
+</dialog>
 
 <dialog class="modal" bind:this={editDialog} aria-labelledby="edit-task-heading" on:close={() => { editing = undefined; }} on:cancel={event => { if (saving) event.preventDefault(); }}>
  <h2 id="edit-task-heading">Edit Enter</h2>
@@ -97,7 +181,7 @@
     <TagEditor bind:tags={editing.tags} />
     <p>Location</p>
     <EnterLocationWidget bind:location={editing.location} />
-    <label>Notes <textarea rows="3" bind:value={editing.notes}></textarea></label>
+    <label>Details <textarea rows="3" bind:value={editing.notes}></textarea></label>
    </fieldset>
    {#if error}<p class="alert" role="alert">{error}</p>{/if}
    <div class="row wrap">
@@ -114,6 +198,8 @@
  .task-body :global(img) { max-width: 100%; }
  fieldset { border: 0; margin: 0 0 .75rem; padding: 0; min-inline-size: 0; }
  h1 { margin: .4rem 0; }
+ .task-actions { margin-top: 1.25rem; }
+ fieldset select { width: auto; }
  .subtasks { margin-top: 1.25rem; }
  .subtask { margin-block: .75rem; overflow-wrap: anywhere; }
  .subtask h3 { margin: 0; }

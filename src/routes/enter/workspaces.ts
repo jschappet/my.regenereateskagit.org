@@ -1,3 +1,4 @@
+import type { EnterLocation } from '$lib/enter-location.mjs';
 import type { Draft } from '$lib/types';
 import { api, loadDocument, saveDocument } from '$lib/workspace';
 import { normalizeStatuses, reopenIncompleteParents } from './entry-status';
@@ -19,6 +20,7 @@ export type CommitResult = {
  completedOn: string;
  beforePhoto: string;
  afterPhoto: string;
+ excludedDescendants?: number[];
 };
 
 export type WorkCommit = {
@@ -28,6 +30,8 @@ export type WorkCommit = {
  results: CommitResult[];
  savedAt: string;
  storyMarkdown?: string;
+ storyLocation?: EnterLocation;
+ storyTags?: string[];
 };
 
 export type WorkspaceTree = {
@@ -37,6 +41,10 @@ export type WorkspaceTree = {
  commits?: WorkCommit[];
  workSetStatuses?: true;
 };
+
+export function hasStoryDraft(commit: WorkCommit) {
+ return !!commit.storyMarkdown?.trim() || commit.storyLocation !== undefined || commit.storyTags !== undefined;
+}
 
 export function workspaceUrl(id: string) {
  return `/enter/?workspace=${encodeURIComponent(id)}`;
@@ -64,18 +72,18 @@ export function readWorkspaceTree(draft: Draft): WorkspaceTree {
   throw new Error('This Enter Workspace could not be opened.');
  }
  const entries = normalizeStatuses(tree.entries, tree.commits, !tree.workSetStatuses);
- return { ...tree, workSetStatuses: true, entries: reconcileCompletion(entries, tree.trashedIds) };
+ return { ...tree, workSetStatuses: true, entries: reconcileCompletion(entries, tree.trashedIds, undefined, tree.commits) };
 }
 
 export function saveWorkspace(title: string, tree: WorkspaceTree, current: Draft | null, id: string) {
  return saveDocument({
-  doc_type: workspaceType, title, details: JSON.stringify({ ...tree, workSetStatuses: true, entries: reconcileCompletion(tree.entries, tree.trashedIds) }),
+  doc_type: workspaceType, title, details: JSON.stringify({ ...tree, workSetStatuses: true, entries: reconcileCompletion(tree.entries, tree.trashedIds, undefined, tree.commits) }),
   body_md: current?.body_md ?? '', meta: current?.meta ?? {}
  }, current, id);
 }
 
-export function reconcileCompletion(entries: Entry[], trashedIds: number[], newParentId?: number | null) {
- return reopenIncompleteParents(entries, getVisibleEntries(entries, new Set(trashedIds)), newParentId);
+export function reconcileCompletion(entries: Entry[], trashedIds: number[], newParentId?: number | null, commits?: WorkCommit[]) {
+ return reopenIncompleteParents(entries, getVisibleEntries(entries, new Set(trashedIds)), newParentId, commits);
 }
 
 export function getVisibleEntries(entries: Entry[], trashed: Set<number>) {

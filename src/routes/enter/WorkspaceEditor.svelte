@@ -5,14 +5,14 @@
  import EnterLocationWidget from '$lib/EnterLocationWidget.svelte';
  import TagEditor from '$lib/TagEditor.svelte';
  import EnterStatusBadge from './EnterStatusBadge.svelte';
- import { canComplete, canDo, enterStatuses, type EnterStatus } from './entry-status';
+ import { canComplete, canDo, enterStatuses, getBranch, type EnterStatus } from './entry-status';
  import EnterTree from './EnterTree.svelte';
  import { moveDestinations } from './move-entry';
  import type { Draft } from '$lib/types';
  import { ApiError, message } from '$lib/workspace';
- import { taskUrl } from './task/tasks';
+ import { storyUrl, taskUrl } from './task/tasks';
  import type { Entry } from './sample-tree';
- import { getVisibleEntries, reconcileCompletion, saveWorkspace, type WorkspaceTree } from './workspaces';
+ import { getVisibleEntries, hasStoryDraft, reconcileCompletion, saveWorkspace, type WorkspaceTree } from './workspaces';
 
  export let draft: Draft;
  export let initialTree: WorkspaceTree;
@@ -42,6 +42,13 @@
  $: trashEntries = entries.filter(entry => trashed.has(entry.id));
  $: visibleEntries = getVisibleEntries(entries, trashed);
  $: visibleIds = new Set(visibleEntries.map(entry => entry.id));
+ $: entriesById = new Map(entries.map(entry => [entry.id, entry]));
+ $: workSets = (initialTree.commits ?? []).map(commit => ({
+  id: commit.id,
+  name: entriesById.get(commit.startingEnterId)?.interest.trim() || 'Untitled Enter',
+  taskCount: commit.results.length || getBranch(visibleEntries, commit.startingEnterId).length,
+  storyStarted: hasStoryDraft(commit)
+ })).reverse();
  $: canStartDo = visibleIds.has(activeId) && canDo(entries[activeIndex]);
  $: canCompleteEdit = editIndex >= 0 && canComplete(visibleEntries, entries[editIndex].id);
  $: destinations = moveDestinations(visibleEntries, activeId);
@@ -85,7 +92,7 @@
    const entry = { ...newEntry, interest: newEntry.interest.trim() };
    const position = activeIndex + 1;
    const added = [...entries.slice(0, position), entry, ...entries.slice(position)];
-   entries = reconcileCompletion(added, trashedIds, addingBaby ? entry.parentId : undefined);
+   entries = reconcileCompletion(added, trashedIds, addingBaby ? entry.parentId : undefined, initialTree.commits);
    selectEntry(entry.id);
   }
   editDialog.close();
@@ -101,7 +108,7 @@
   if (!destination) return;
   const entry = entries[activeIndex];
   const moved = [...entries.filter(item => item.id !== entry.id), { ...entry, parentId: destination.id }];
-  entries = reconcileCompletion(moved, trashedIds);
+  entries = reconcileCompletion(moved, trashedIds, undefined, initialTree.commits);
   actionStatus = `Moved “${entry.interest.trim() || 'Untitled Enter'}” to ${destination.label}.`;
   moveDialog.close();
   await tick();
@@ -122,7 +129,7 @@
 
  function restoreEntry(entry: Entry) {
   trashedIds = trashedIds.filter(id => id !== entry.id);
-  entries = reconcileCompletion(entries, trashedIds);
+  entries = reconcileCompletion(entries, trashedIds, undefined, initialTree.commits);
   if (!visibleEntries.length) selectEntry(entry.id);
   actionStatus = `Restored “${entry.interest.trim() || 'Untitled Enter'}”.`;
   trashSummary.focus();
@@ -131,7 +138,7 @@
  function changeStatus(status: EnterStatus) {
   if (status === 'Completed' && !canCompleteEdit) return;
   entries[editIndex].status = status;
-  entries = reconcileCompletion(entries, trashedIds);
+  entries = reconcileCompletion(entries, trashedIds, undefined, initialTree.commits);
  }
 
  function startDo(id: number) {
@@ -233,6 +240,22 @@
   <button type="button" class="button" on:click={() => autosave.flush()}>Retry save</button>
  {/if}
 
+ {#if workSets.length}
+  <section class="panel work-sets" aria-labelledby="workspace-work-sets">
+   <h2 id="workspace-work-sets">Work sets</h2>
+   <ul>
+    {#each workSets as workSet (workSet.id)}
+     <li class="row wrap between">
+      <span><strong>{workSet.name}</strong> <span class="fine">· {workSet.taskCount} {workSet.taskCount === 1 ? 'task' : 'tasks'}</span></span>
+      {#if workSet.storyStarted}
+       <a class="text-link" href={storyUrl(workspaceId, workSet.id)} aria-label={`Open story draft for ${workSet.name}`}>Story draft</a>
+      {/if}
+     </li>
+    {/each}
+   </ul>
+  </section>
+ {/if}
+
  <details class="panel trash">
   <summary bind:this={trashSummary}>Trash ({trashEntries.length})</summary>
   {#if trashEntries.length}
@@ -271,7 +294,7 @@
     <TagEditor bind:tags={entries[editIndex].tags} />
     <p>Location</p>
     {#key editIndex}<EnterLocationWidget bind:location={entries[editIndex].location} />{/key}
-    <label>Notes <textarea rows="3" bind:value={entries[editIndex].notes}></textarea></label>
+    <label>Details <textarea rows="3" bind:value={entries[editIndex].notes}></textarea></label>
     <p class="fine" role="status">{saving ? 'Saving…' : storageError ? 'Changes could not be saved' : dirty ? 'Saving soon…' : 'Saved'}</p>
    {/if}
    <div class="row wrap move-actions">
@@ -307,6 +330,11 @@
 </main>
 
 <style>
+ .work-sets { margin-top: 1rem; }
+ .work-sets h2 { margin: 0 0 .5rem; }
+ .work-sets ul { list-style: none; margin: 0; padding: 0; }
+ .work-sets li { padding-block: .4rem; }
+ .work-sets li + li { border-top: 1px solid var(--line); }
  h1 { margin: 0; }
  #move-destination { max-width: 100%; }
  .move-actions { margin-top: 1rem; }

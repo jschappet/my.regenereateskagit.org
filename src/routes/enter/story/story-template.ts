@@ -1,54 +1,37 @@
-import type { WorkCommit, WorkspaceTree } from '../workspaces';
+import { markdownImages } from '$lib/markdown.mjs';
+import type { EnterPhoto, Entry } from '../sample-tree';
+import type { CommitResult } from '../workspaces';
 import { displayPhotoUrl } from '../photo-url';
+import { taskBody } from '../task/tasks';
 
-function heading(value: string) {
- return value.trim().replace(/\s+/g, ' ').replace(/[\\`*_{}\[\]()#+!<>]/g, '\\$&');
-}
+export const storyPrompts = [
+ 'What drew you to this work, and what did you hope would happen?',
+ 'What moment would help someone picture what it was like to be there? What did you see, hear, or notice?',
+ 'What surprised you or changed your plans? How did you respond?',
+ 'What changed for the people or place involved? What did you observe that showed you the difference?',
+ 'What question are you left with, or what would you try next?'
+];
 
-function photoImage(label: string, location: string, origin: string) {
- const url = displayPhotoUrl(location, origin);
- return url ? `![${label}](<${url.replace(/</g, '%3C').replace(/>/g, '%3E')}>)` : null;
-}
-
-export const storyTemplate = `# [Give your story a title]
-
-What were you hoping to do, and why did it matter to you or to the people involved?
-
-Take us into a moment you remember. Where were you, who was there, and what was happening?
-
-What surprised you or changed your plans? How did you respond?
-
-What changed by the end? What could you see or feel that told you something was different?
-
-What would you carry into the next attempt?
-`;
-
-export function commitReference(title: string, tree: WorkspaceTree, commit: WorkCommit, origin: string) {
- const names = new Map(tree.entries.map(entry => [entry.id, entry.interest]));
- const sections = [`### ${heading(title) || 'Work set'}`];
-
- for (const [status, label] of [
-  ['done', 'Done'],
-  ['postponed', 'Postponed']
- ] as const) {
-  const results = commit.results.filter(result => result.status === status);
-  if (!results.length) continue;
-  sections.push(`#### ${label}`);
-  for (const result of results) {
-   sections.push(`##### ${heading(names.get(result.entryId) ?? '') || 'Untitled Enter'}`);
-   const details = [
-    result.completedOn ? `- Date completed: ${result.completedOn}` : null,
-    result.actualMinutes != null ? `- Actual time: ${result.actualMinutes} minutes` : null
-   ].filter(Boolean);
-   const photos = [
-    photoImage('Before photo', result.beforePhoto, origin),
-    photoImage('After photo', result.afterPhoto, origin)
-   ].filter(Boolean);
-   if (details.length) sections.push(details.join('\n'));
-   if (result.notes.trim()) sections.push(result.notes.trim());
-   sections.push(...photos.filter((photo): photo is string => photo !== null));
-  }
+export function storyPhotos(entry: Entry, result: CommitResult | undefined, note: string, origin: string) {
+ const photos: EnterPhoto[] = [
+  ...(entry.photos ?? []),
+  { url: result?.beforePhoto ?? '', description: 'Before photo' },
+  { url: result?.afterPhoto ?? '', description: 'After photo' },
+  ...markdownImages(taskBody(entry)),
+  ...markdownImages(entry.notes),
+  ...markdownImages(result?.notes ?? ''),
+  ...markdownImages(note)
+ ];
+ const unique = new Map<string, EnterPhoto>();
+ for (const photo of photos) {
+  const url = displayPhotoUrl(photo.url, origin);
+  if (url && !unique.has(url)) unique.set(url, { url, description: photo.description.trim() || 'Work photo' });
  }
- if (sections.length === 1) sections.push('No items marked Done or Postponed.');
- return sections.join('\n\n') + '\n';
+ return [...unique.values()];
+}
+
+export function photoMarkdown(photo: EnterPhoto) {
+ const alt = photo.description.replace(/\s+/g, ' ').replace(/[\\\[\]]/g, '\\$&');
+ const url = photo.url.replace(/</g, '%3C').replace(/>/g, '%3E');
+ return `![${alt}](<${url}>)`;
 }

@@ -8,3 +8,9 @@ export function describeMarkdown(source,limit=240){
  const text=tokens.filter((token,index)=>token.type==='inline'&&tokens[index-1]?.type==='paragraph_open').map(token=>(token.children||[]).filter(t=>['text','code_inline','softbreak','hardbreak'].includes(t.type)).map(t=>t.type.endsWith('break')?' ':t.content).join('')).join(' ').replace(/\s+/g,' ').trim();
  return text.length>limit?text.slice(0,limit-1).trimEnd()+'…':text;
 }
+
+export function markdownImages(source) {
+ return markdown.parse(source || '', {}).flatMap(token => (token.children ?? [])
+  .filter(child => child.type === 'image')
+  .map(child => ({ url: String(child.attrGet('src') ?? ''), description: child.content })));
+}
