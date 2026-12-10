@@ -172,21 +172,20 @@
    <EnterLocationWidget bind:location placeAddressOnMap />
    <h2>Tags</h2>
    <TagEditor bind:tags />
+   <div class="row wrap story-publish" aria-label="Publish story">
+    {#if canSubmit}
+     {#if publication?.status === 'changes_requested' && typeof publication.review_notes === 'string' && publication.review_notes.trim()}
+      <p><strong>Changes requested</strong> {publication.review_notes}</p>
+     {/if}
+     <button type="button" class="button primary" aria-haspopup="dialog" disabled={!markdown.trim() || publishing} on:click={openPublish}>Publish</button>
+    {:else}
+     <p role="status">{publication?.status === 'deployed' ? 'Published' : publication?.status === 'rejected' ? 'Publication declined' : 'Submitted for map review'}</p>
+    {/if}
+   </div>
   </section>
  </div>
  <StoryReference {draft} {tree} {commit} {origin} {insertPhoto} />
 </div>
-
-<section class="row wrap story-publish" aria-label="Publish story">
- {#if canSubmit}
-  {#if publication?.status === 'changes_requested' && typeof publication.review_notes === 'string' && publication.review_notes.trim()}
-   <p><strong>Changes requested</strong> {publication.review_notes}</p>
-  {/if}
-  <button type="button" class="button primary" aria-haspopup="dialog" disabled={!markdown.trim() || publishing} on:click={openPublish}>Publish</button>
- {:else}
-  <p role="status">{publication?.status === 'deployed' ? 'Published' : publication?.status === 'rejected' ? 'Publication declined' : 'Submitted for map review'}</p>
- {/if}
-</section>
 
 <dialog class="modal" bind:this={publishDialog} aria-labelledby="publish-heading" on:cancel={event => { if (publishing) event.preventDefault(); }}>
  <form on:submit|preventDefault={submitStory}>
