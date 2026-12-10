@@ -1,7 +1,7 @@
 <script lang="ts">
  import { page } from '$app/stores';
  import { message } from '$lib/workspace';
- import { getVisibleEntries, openWorkspace, type WorkCommit } from '../workspaces';
+ import { getVisibleEntries, initialCommitResult, openWorkspace, type WorkCommit } from '../workspaces';
  import { canDo, getBranch } from '../entry-status';
  import CommitEditor from './CommitEditor.svelte';
 
@@ -34,9 +34,7 @@
     endDate: params.get('end') ?? '',
     estimatedMinutes: Number.isSafeInteger(minutes) && minutes > 0 ? minutes : null
    },
-   results: workSet.map(entry => ({
-    entryId: entry.id, status: '', notes: '', actualMinutes: null, completedOn: '', beforePhoto: '', afterPhoto: ''
-   })),
+   results: workSet.map(entry => initialCommitResult(entry.id)),
    savedAt: ''
   };
   return { draft, tree, initialCommit };

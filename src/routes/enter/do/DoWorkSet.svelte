@@ -6,8 +6,9 @@
  import type { Draft } from '$lib/types';
  import { ApiError, message } from '$lib/workspace';
  import type { Entry } from '../sample-tree';
- import { getVisibleEntries, reconcileCompletion, saveWorkspace, type WorkspaceTree } from '../workspaces';
+ import { getVisibleEntries, initialCommitResult, reconcileCompletion, saveWorkspace, withWorkCommit, type WorkspaceTree } from '../workspaces';
  import { canComplete, canDo, currentWorkSets, enterStatuses, getBranch, getDoEntries } from '../entry-status';
+ import { taskUrl } from '../task/tasks';
  import WorkSet from './WorkSet.svelte';
 
  export let draft: Draft;
@@ -21,6 +22,9 @@
  let heading = '';
  let saving = false;
  let error = '';
+ let commitError = '';
+ let committing = false;
+ let committed = false;
  let status = '';
  let name = initialName;
  let startDate = '';
@@ -34,7 +38,7 @@
  $: canCompleteEdit = !!pending && canComplete(entries, pending.id);
  $: currentSets = currentWorkSets(tree.commits);
  $: displayEntries = getDoEntries(entries);
- $: canCommit = canDo(selected) && checkedIds.size > 0 && !!name.trim() && !saving;
+ $: canCommit = canDo(selected) && entries.some(entry => checkedIds.has(entry.id) && canDo(entry)) && !!name.trim() && !saving;
 
  function getWorkBranch(workspace: WorkspaceTree, id: number) {
   return getBranch(getVisibleEntries(workspace.entries, new Set(workspace.trashedIds)), id);
@@ -49,24 +53,39 @@
   checkedIds = next;
  }
 
- function goToCommit() {
-  if (!canCommit) return;
-  const params = new URLSearchParams({
-   workspace: draft.revision.document_id,
-   enter: String(selectedId),
-   commit: crypto.randomUUID(),
-   name: name.trim()
-  });
-  for (const entry of entries) {
-   if (checkedIds.has(entry.id)) params.append('item', String(entry.id));
+ async function commitWorkSet() {
+  if ((!canCommit && !committed) || saving) return;
+  saving = true;
+  committing = true;
+  commitError = '';
+  try {
+   const workspaceId = draft.revision.document_id;
+   if (!committed) {
+    const updated = withWorkCommit(tree, {
+     id: crypto.randomUUID(),
+     startingEnterId: selectedId,
+     name: name.trim().slice(0, 160),
+     timing: { startDate, endDate, estimatedMinutes: estimatedMinutes ?? null },
+     results: entries.filter(entry => checkedIds.has(entry.id) && canDo(entry)).map(entry => initialCommitResult(entry.id)),
+     savedAt: new Date().toISOString()
+    });
+    draft = await saveWorkspace(draft.title, updated, draft, workspaceId);
+    tree = updated;
+    committed = true;
+   }
+   await goto(taskUrl(workspaceId, selectedId));
+  } catch (cause) {
+   commitError = cause instanceof ApiError && cause.status === 409
+    ? 'A newer workspace version was saved elsewhere. Your selection is still here.'
+    : message(cause);
+  } finally {
+   committing = false;
+   saving = false;
   }
-  if (startDate) params.set('start', startDate);
-  if (endDate) params.set('end', endDate);
-  if (estimatedMinutes !== undefined) params.set('minutes', String(estimatedMinutes));
-  void goto(`/enter/commit/?${params}`);
  }
 
  async function openEditor(entry: Entry, title: string) {
+  if (saving || committed) return;
   pending = entry;
   heading = title;
   error = '';
@@ -124,8 +143,9 @@
 </script>
 
 <div class="do-actions">
- <button class="button primary" type="submit" form="do-timing" disabled={!canCommit}>Commit</button>
+ <button class="button primary" type="submit" form="do-timing" disabled={!canCommit && !committed || saving}>{committing ? 'Saving…' : committed ? 'Open Task' : 'Commit'}</button>
 </div>
+{#if commitError}<p class="alert" role="alert">{commitError}</p>{/if}
 {#if selected && canDo(selected)}
  <p>{draft.title} · Starting Enter <strong>{selected.interest.trim() || 'Untitled Enter'}</strong></p>
  <fieldset class="panel">
@@ -139,7 +159,7 @@
  <p role="status">Choose an eligible starting Enter in the workspace to continue.</p>
 {/if}
 <p role="status">{status}</p>
-<form id="do-timing" on:submit|preventDefault={goToCommit}>
+<form id="do-timing" on:submit|preventDefault={commitWorkSet}>
  <fieldset class="panel">
   <legend>Work set timing</legend>
   <div class="timing">

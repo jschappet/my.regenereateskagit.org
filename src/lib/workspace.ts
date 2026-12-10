@@ -31,14 +31,18 @@ export async function refreshDocuments(){
  loadingDocuments.set(true);workspaceError.set('');
  try{
   if(!await api.has('content_document'))throw new Error('This workspace needs the updated Heron document API. Your saved work is unchanged.');
-  const [list,connections,shared]=await Promise.all([
+  const [list,connections,shared]=await Promise.allSettled([
    api.call<{drafts:Draft[]}>('content_list',{mine:true}),
    api.call<Graph>('content_graph'),
    api.has('experiment_collaborations').then(available=>available
     ?api.call<{document_id:string;title:string}[]>('experiment_collaborations'):[]),
   ]);
-  collaborations.set(shared??[]);
-  documents.set(list?.drafts??[]);if(connections)graph.set(connections);
+  if(list.status==='fulfilled')documents.set(list.value?.drafts??[]);
+  if(connections.status==='fulfilled'&&connections.value)graph.set(connections.value);
+  if(shared.status==='fulfilled')collaborations.set(shared.value??[]);
+  if(list.status==='rejected')throw new Error('Couldn’t load your workspace documents. '+message(list.reason));
+  if(connections.status==='rejected')throw new Error('Couldn’t load connections and recorded effort. '+message(connections.reason));
+  if(shared.status==='rejected')throw new Error('Couldn’t load shared experiments. '+message(shared.reason));
  }catch(error){workspaceError.set(message(error));throw error;}
  finally{loadingDocuments.set(false);}
 }

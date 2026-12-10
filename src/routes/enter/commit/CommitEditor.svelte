@@ -2,9 +2,9 @@
  import { tick } from 'svelte';
  import type { Draft } from '$lib/types';
  import { ApiError, message } from '$lib/workspace';
- import { getVisibleEntries, hasStoryDraft, reconcileCompletion, saveWorkspace, workspaceUrl, workSetName, type CommitResult, type WorkCommit, type WorkspaceTree } from '../workspaces';
+ import { getVisibleEntries, hasStoryDraft, saveWorkspace, withWorkCommit, workspaceUrl, workSetName, type CommitResult, type WorkCommit, type WorkspaceTree } from '../workspaces';
  import { useAutosave } from '../autosave';
- import { applyCommitStatuses, canComplete, incompleteDescendants } from '../entry-status';
+ import { canComplete, incompleteDescendants } from '../entry-status';
  import CommitPhoto from './CommitPhoto.svelte';
 
  export let draft: Draft;
@@ -27,7 +27,7 @@
 
  $: names = new Map(tree.entries.map(entry => [entry.id, entry.interest.trim() || 'Untitled Enter']));
  $: startingResult = commit.results.find(result => result.entryId === commit.startingEnterId);
- $: projectedEntries = entriesAfterCommit(tree, commit, savedCommit);
+ $: projectedEntries = withWorkCommit(tree, commit).entries;
  $: visibleProjectedEntries = getVisibleEntries(projectedEntries, new Set(tree.trashedIds));
  $: blockers = pending ? incompleteDescendants(visibleProjectedEntries, pending.entryId) : [];
  $: canMarkDone = !!pending && (pending.status === 'done' || canComplete(visibleProjectedEntries, pending.entryId));
@@ -69,14 +69,6 @@
   dialog.close();
  }
 
- function entriesAfterCommit(workspace: WorkspaceTree, updated: WorkCommit, previous: WorkCommit | undefined) {
-  const commits = workspace.commits ?? [];
-  const index = commits.findIndex(item => item.id === updated.id);
-  const updatedEntries = applyCommitStatuses(workspace.entries, updated, previous, index < 0 ? [] : commits.slice(index + 1));
-  const updatedCommits = index < 0 ? [...commits, updated] : commits.map(item => item.id === updated.id ? updated : item);
-  return reconcileCompletion(updatedEntries, workspace.trashedIds, undefined, updatedCommits);
- }
-
  async function save() {
   const submitted = snapshot;
   const updated: WorkCommit = {
@@ -84,15 +76,7 @@
    savedAt: new Date().toISOString(),
    results: commit.results.map(result => ({ ...result, actualMinutes: result.actualMinutes ?? null }))
   };
-  const commits = tree.commits ?? [];
-  const index = commits.findIndex(item => item.id === commit.id);
-  const nextTree = {
-   ...tree,
-   entries: entriesAfterCommit(tree, updated, savedCommit),
-   commits: index >= 0
-    ? commits.map(item => item.id === commit.id ? updated : item)
-    : [...commits, updated]
-  };
+  const nextTree = withWorkCommit(tree, updated);
   saving = true;
   error = '';
   try {

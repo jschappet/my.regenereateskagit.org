@@ -37,7 +37,7 @@
 
  function openPublish() {
   publishError = '';
-  publicPlace = publication?.meta?.location ?? (typeof location !== 'string' && location.kind === 'address'
+  publicPlace = publication?.meta?.location ?? (typeof location !== 'string' && location.kind !== 'map'
    ? [location.city, location.state].filter(Boolean).join(', ') : '');
   publishDialog.showModal();
  }

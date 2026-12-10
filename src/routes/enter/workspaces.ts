@@ -1,7 +1,7 @@
 import type { EnterLocation } from '$lib/enter-location.mjs';
 import type { Draft } from '$lib/types';
 import { api, loadDocument, saveDocument } from '$lib/workspace';
-import { normalizeStatuses, reopenIncompleteParents } from './entry-status';
+import { applyCommitStatuses, normalizeStatuses, reopenIncompleteParents } from './entry-status';
 import type { Entry } from './sample-tree';
 
 export const workspaceType = 'enter_workspace';
@@ -78,6 +78,18 @@ export function readWorkspaceTree(draft: Draft): WorkspaceTree {
  }
  const entries = normalizeStatuses(tree.entries, tree.commits, !tree.workSetStatuses);
  return { ...tree, workSetStatuses: true, entries: reconcileCompletion(entries, tree.trashedIds, undefined, tree.commits) };
+}
+
+export function initialCommitResult(entryId: number): CommitResult {
+ return { entryId, status: '', notes: '', actualMinutes: null, completedOn: '', beforePhoto: '', afterPhoto: '' };
+}
+
+export function withWorkCommit(tree: WorkspaceTree, commit: WorkCommit): WorkspaceTree {
+ const previous = tree.commits ?? [];
+ const index = previous.findIndex(item => item.id === commit.id);
+ const commits = index < 0 ? [...previous, commit] : previous.map(item => item.id === commit.id ? commit : item);
+ const entries = applyCommitStatuses(tree.entries, commit, previous[index], index < 0 ? [] : previous.slice(index + 1));
+ return { ...tree, commits, entries: reconcileCompletion(entries, tree.trashedIds, undefined, commits) };
 }
 
 export function saveWorkspace(title: string, tree: WorkspaceTree, current: Draft | null, id: string) {
