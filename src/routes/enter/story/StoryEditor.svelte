@@ -105,7 +105,7 @@
   {/if}
   <section class="story-details" aria-label="Story location and tags">
    <h2>Location</h2>
-   <EnterLocationWidget bind:location />
+   <EnterLocationWidget bind:location placeAddressOnMap />
    <h2>Tags</h2>
    <TagEditor bind:tags />
   </section>

@@ -1,3 +1,4 @@
+import {locationLabel} from './enter-location.mjs';
 import {linksTo} from './journey.mjs';
 import {isMapCopy,mapKey} from './raft-flow.mjs';
 
@@ -21,7 +22,7 @@ export function unmappedExperimentLocations(experiments,documents){
    : []));
 }
 
-export function experimentMapPlaces(experiments,documents){
+export function experimentMapPlaces(experiments,documents,stories=[]){
  const places=new Map();
  const publications=new Map(documents.filter(isMapCopy).map(doc=>[doc.meta.experiment_id,doc]));
  for(const experiment of experiments){
@@ -42,6 +43,13 @@ export function experimentMapPlaces(experiments,documents){
    }
   }
  }
+ for(const {entry,point} of stories){
+  if(!validPoint(point))continue;
+  const {latitude,longitude}=point;
+  const key=longitude+','+latitude;
+  if(!places.has(key))places.set(key,{key,coordinates:[longitude,latitude],experiments:[]});
+  places.get(key).experiments.push(entry);
+ }
  return [...places.values()];
 }
 
@@ -61,3 +69,30 @@ export function communityMapPlaces(records){
  }
  return [...places.values()];
 }
+
+export function draftStoryLocations(documents,ownerId){
+ if(ownerId == null)return [];
+ return documents.flatMap(document=>{
+  if(document.doc_type!=='enter_workspace'||document.submitted_by!==ownerId||!document.details)return [];
+  let tree;
+  try{tree=JSON.parse(document.details);}catch{return [];}
+  if(tree?.version!==1||!Array.isArray(tree.entries)||!Array.isArray(tree.commits))return [];
+  const entries=new Map(tree.entries.map(entry=>[entry.id,entry]));
+  const workspace=document.revision.document_id;
+  return tree.commits.flatMap(commit=>{
+   if(!commit?.id||!(commit.storyMarkdown?.trim()||commit.storyLocation!==undefined||commit.storyTags!==undefined))return [];
+   const start=entries.get(commit.startingEnterId);
+   const location=commit.storyLocation??start?.location;
+   if(!location||(typeof location==='string'&&!location.trim()))return [];
+   const title=commit.storyMarkdown?.match(/^#\s+(.+)$/m)?.[1]?.trim()||start?.interest?.trim()||document.title;
+   const href='/enter/story/?'+new URLSearchParams({workspace,commit:commit.id});
+   const point=location.kind==='map'?location:location.mapPoint;
+   return [{
+    point,
+    entry:{id:'draft:'+workspace+':'+commit.id,title,location:locationLabel(location),href,storyDraft:true}
+   }];
+  });
+ });
+}
+
+export {validPoint};

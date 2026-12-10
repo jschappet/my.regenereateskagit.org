@@ -4,6 +4,8 @@
 
  export let location:EnterLocation='';
  export let disabled=false;
+ export let placeAddressOnMap=false;
+ let addressPinOpen=false;
 
  let dialog:HTMLDialogElement;
  let trigger:HTMLButtonElement;
@@ -15,7 +17,10 @@
  let latitude:number|undefined,longitude:number|undefined;
 
  $: selection=mapLocation(latitude,longitude,mapPrecision);
- $: result=mode==='address'?addressLocation({address,city,state},addressPrecision):selection;
+ $: addressValue=addressLocation({address,city,state},addressPrecision);
+ $: result=mode==='address'
+  ? (addressValue&&placeAddressOnMap&&selection ? {...addressValue,mapPoint:selection} : addressValue)
+  : selection;
  $: summary=locationLabel(location);
 
  function edit(){
@@ -25,9 +30,11 @@
   city=saved?.kind==='address'?saved.city:'';
   state=saved?.kind==='address'?saved.state:'WA';
   addressPrecision=saved?.kind==='address'?saved.precision:'city';
-  mapPrecision=saved?.kind==='map'?saved.precision:'area';
-  latitude=saved?.kind==='map'?saved.latitude:undefined;
-  longitude=saved?.kind==='map'?saved.longitude:undefined;
+  const point=saved?.kind==='address'?saved.mapPoint:saved;
+  mapPrecision=point?.precision??'area';
+  latitude=point?.latitude;
+  longitude=point?.longitude;
+  addressPinOpen=!!point;
   open=true;
   dialog.showModal();
  }
@@ -79,7 +86,11 @@
     </select>
    </label>
    <p class="fine">The full address you enter is saved with this preference.</p>
-  {:else}
+   {#if placeAddressOnMap}
+    <button type="button" class="button" aria-expanded={addressPinOpen} on:click={()=>{addressPinOpen=!addressPinOpen;}}>{selection?'Adjust map pin':'Place address on map'}</button>
+   {/if}
+  {/if}
+  {#if mode==='map'||(placeAddressOnMap&&addressPinOpen)}
    <label>Detail to save
     <select bind:value={mapPrecision}>
      <option value="area">Approximate area</option><option value="pin">Exact pin</option>
@@ -87,6 +98,9 @@
    </label>
    <p class="fine">{mapPrecision==='area'?'Only coordinates rounded to 0.01° are saved, roughly a 1 km grid.':'Pin coordinates are saved to five decimal places.'} Click the Skagit map or enter coordinates below.</p>
    <EnterLocationMap chosen={selection} {choose}/>
+   {#if mode==='address'&&selection}
+    <button type="button" class="button" on:click={()=>{latitude=undefined;longitude=undefined;}}>Clear map pin</button>
+   {/if}
    <div class="location-fields">
     <label>Latitude<input type="number" min="-90" max="90" step="any" bind:value={latitude}/></label>
     <label>Longitude<input type="number" min="-180" max="180" step="any" bind:value={longitude}/></label>

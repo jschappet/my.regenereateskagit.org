@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {geoContains,geoMercator,geoPath} from 'd3';
-import {experimentMapPlaces} from '../src/lib/experiment-map.mjs';
+import {draftStoryLocations,experimentMapPlaces} from '../src/lib/experiment-map.mjs';
 
 const point={latitude:48.42,longitude:-122.33,name:'Garden'};
 const draft=(id,doc_type,meta={})=>({revision:{document_id:id},doc_type,title:id,meta});
@@ -77,4 +77,27 @@ test('community locations stay separate from personal pins even at the same coor
  assert.equal(place.community,true);
  assert.equal(place.experiments.length,2);
  assert.equal(place.experiments[0].href,'/view/?id=experiment');
+});
+
+test('located Enter stories appear with private draft links and address-only stories remain discoverable',()=>{
+ const {latitude,longitude}=point;
+ const location={kind:'map',precision:'area',latitude,longitude};
+ const address={kind:'address',precision:'city',address:'',city:'Mount Vernon',state:'WA'};
+ const tree={version:1,entries:[{id:1,interest:'Planting the garden',location}],commits:[
+  {id:'written',startingEnterId:1,storyMarkdown:'# A garden story'},
+  {id:'address',startingEnterId:1,storyLocation:address},
+  {id:'placed',startingEnterId:1,storyLocation:{...address,mapPoint:location}},
+  {id:'removed',startingEnterId:1,storyMarkdown:'Text',storyLocation:''},
+  {id:'unstarted',startingEnterId:1}
+ ]};
+ const workspace={...draft('a','enter_workspace'),submitted_by:7,details:JSON.stringify(tree)};
+ const stories=draftStoryLocations([workspace,{...workspace,submitted_by:8}],7);
+ assert.equal(stories.length,3);
+ assert.equal(stories[1].point,undefined);
+ assert.equal(stories[1].entry.location,'Mount Vernon, WA');
+ const experiment={...draft('experiment','experiment'),meta:{workspace_locations:[point]}};
+ const [place]=experimentMapPlaces([experiment],[experiment],stories);
+ assert.deepEqual(place.experiments.map(entry=>entry.title),['experiment','A garden story','Planting the garden']);
+ assert.equal(place.experiments[1].href,'/enter/story/?workspace=a&commit=written');
+ assert.deepEqual(draftStoryLocations([workspace],undefined),[]);
 });

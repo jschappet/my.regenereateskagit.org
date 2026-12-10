@@ -1,5 +1,5 @@
 /**
- * @typedef {{kind:'address', precision:'city'|'street', address:string, city:string, state:string}} AddressLocation
+ * @typedef {{kind:'address', precision:'city'|'street', address:string, city:string, state:string, mapPoint?:MapLocation}} AddressLocation
  * @typedef {{kind:'map', precision:'area'|'pin', latitude:number, longitude:number}} MapLocation
  * @typedef {string|AddressLocation|MapLocation} EnterLocation
  */
