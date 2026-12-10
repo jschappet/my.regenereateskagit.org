@@ -16,7 +16,7 @@
 
 <svelte:head><title>Task notes · Enter Workspaces</title></svelte:head>
 
-<main class="enter-shell task-shell">
+<div class="enter-shell task-shell">
  <a class="text-link" href="/todos/">← Todo list</a>
  {#key task}
   {#await task}
@@ -27,8 +27,8 @@
    <p class="alert" role="alert">{message(error)}</p>
   {/await}
  {/key}
-</main>
+</div>
 
 <style>
- .task-shell { width: min(100% - 2rem, 64rem); }
+ .task-shell { width: min(100%, 64rem); }
 </style>

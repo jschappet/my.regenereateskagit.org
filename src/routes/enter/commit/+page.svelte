@@ -45,7 +45,7 @@
 
 <svelte:head><title>Commit · Enter Workspaces</title></svelte:head>
 
-<main class="enter-shell">
+<div class="enter-shell">
  {#key commit}
   {#await commit}
    <p role="status">Loading commit…</p>
@@ -61,4 +61,4 @@
    {/if}
   {/await}
  {/key}
-</main>
+</div>

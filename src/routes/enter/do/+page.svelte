@@ -23,7 +23,7 @@
 
 <svelte:head><title>Do · Enter Workspaces</title></svelte:head>
 
-<main class="enter-shell">
+<div class="enter-shell">
  <header>
   <a class="text-link" href={workspaceId ? workspaceUrl(workspaceId) : '/enter/'}>Back to Enter Workspace{workspaceId ? '' : 's'}</a>
   <h1>Do</h1>
@@ -37,7 +37,7 @@
    <p class="alert" role="alert">{message(error)}</p>
   {/await}
  {/key}
-</main>
+</div>
 
 <style>
  h1 { margin: 0; }

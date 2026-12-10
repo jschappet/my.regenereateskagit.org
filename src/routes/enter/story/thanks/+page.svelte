@@ -1,6 +1,6 @@
 <svelte:head><title>Story submitted · Enter Workspaces</title></svelte:head>
 
-<main class="enter-shell">
+<div class="enter-shell">
  <section class="panel">
   <h1>Thank you for sharing your story</h1>
   <p>Your story was submitted for review for inclusion on the Regenerate Skagit map.</p>
@@ -15,4 +15,4 @@
    <a class="text-link" href="https://regenerateskagit.org/experiments/map/">Visit the public map</a>
   </div>
  </section>
-</main>
+</div>

@@ -84,7 +84,7 @@
 
 <svelte:head><title>Enter Workspaces</title></svelte:head>
 
-<main class="enter-shell">
+<div class="enter-shell">
  <a class="text-link" href="/">My workspace</a>
  <h1>Enter Workspaces</h1>
  <form class="panel" on:submit|preventDefault={createWorkspace}>
@@ -136,7 +136,7 @@
  {:else}
   <p>No Enter Workspaces yet.</p>
  {/if}
-</main>
+</div>
 
 <style>
  form { margin-bottom: 1.25rem; }

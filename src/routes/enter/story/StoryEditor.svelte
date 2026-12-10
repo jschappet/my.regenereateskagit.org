@@ -2,7 +2,7 @@
  import { goto } from '$app/navigation';
  import { mapKey } from '$lib/raft-flow.mjs';
  import { validPoint } from '$lib/experiment-map.mjs';
- import { tick } from 'svelte';
+ import { onMount, tick } from 'svelte';
  import EnterLocationWidget from '$lib/EnterLocationWidget.svelte';
  import TagEditor from '$lib/TagEditor.svelte';
  import type { EnterLocation } from '$lib/enter-location.mjs';
@@ -27,6 +27,11 @@
  let publicPlace = '';
  const publicationKey = mapKey('enter-' + draft.revision.document_id + '-' + commit.id);
  $: publication = $documents.find(item => item.meta?.experiment_id === publicationKey);
+ onMount(() => {
+  void stableDocumentId(publicationKey).then(loadDocument).catch(() => {
+   // The submission path checks the server again before creating a copy.
+  });
+ });
  $: canSubmit = !publication || ['draft', 'changes_requested'].includes(publication.status);
  $: point = typeof location === 'string' ? undefined : location.kind === 'map' ? location : location.mapPoint;
 
@@ -174,6 +179,9 @@
 
 <section class="row wrap story-publish" aria-label="Publish story">
  {#if canSubmit}
+  {#if publication?.status === 'changes_requested' && typeof publication.review_notes === 'string' && publication.review_notes.trim()}
+   <p><strong>Changes requested</strong> {publication.review_notes}</p>
+  {/if}
   <button type="button" class="button primary" aria-haspopup="dialog" disabled={!markdown.trim() || publishing} on:click={openPublish}>Publish</button>
  {:else}
   <p role="status">{publication?.status === 'deployed' ? 'Published' : publication?.status === 'rejected' ? 'Publication declined' : 'Submitted for map review'}</p>

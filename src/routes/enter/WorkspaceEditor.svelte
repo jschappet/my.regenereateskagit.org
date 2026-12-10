@@ -181,7 +181,7 @@
  <title>{draft.title} · Enter Workspaces</title>
 </svelte:head>
 
-<main class="enter-shell">
+<div class="enter-shell">
  <header>
   <a class="text-link" href="/enter/" on:click|preventDefault={() => leaveWorkspace('/enter/')}>Enter Workspaces</a>
   <h1>{draft.title}</h1>
@@ -327,7 +327,7 @@
   <EnterTree entries={visibleEntries} {activeId} {taskLink} select={(id) => { selectEntry(id); tree.close(); }} />
   <button type="button" class="button" on:click={() => tree.close()}>Close</button>
  </dialog>
-</main>
+</div>
 
 <style>
  .work-sets { margin-top: 1rem; }

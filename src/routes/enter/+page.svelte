@@ -12,14 +12,14 @@
 {#if workspace}
  {#key workspace}
   {#await workspace}
-   <main class="enter-shell"><p role="status">Opening workspace…</p></main>
+   <div class="enter-shell"><p role="status">Opening workspace…</p></div>
   {:then loaded}
    <WorkspaceEditor draft={loaded.draft} initialTree={loaded.tree} />
   {:catch error}
-   <main class="enter-shell">
+   <div class="enter-shell">
     <p role="alert">{message(error)}</p>
     <a class="text-link" href="/enter/">Back to Enter Workspaces</a>
-   </main>
+   </div>
   {/await}
  {/key}
 {:else}
