@@ -4,8 +4,8 @@
  import type { Draft } from '$lib/types';
  import { message } from '$lib/workspace';
  import { currentWorkSets } from './entry-status';
- import { storyUrl } from './task/tasks';
- import { getVisibleEntries, hasStoryDraft, listWorkspaces, readWorkspaceTree, saveWorkspace, workSetName, workSetUrl, workspaceUrl } from './workspaces';
+ import { storyUrl, taskUrl } from './task/tasks';
+ import { getVisibleEntries, hasStoryDraft, listWorkspaces, readWorkspaceTree, saveWorkspace, workSetName, workspaceUrl } from './workspaces';
 
  let workspaces: Draft[] = [];
  let loading = true;
@@ -31,13 +31,15 @@
    return (tree.commits ?? []).slice().reverse().flatMap(commit => {
     const count = counts.get(commit.id);
     if (!count) return [];
-    const startingEnter = tree.entries.find(entry => entry.id === commit.startingEnterId);
+    const startingEnter = visible.find(entry => entry.id === commit.startingEnterId);
+    const taskEntry = startingEnter ?? visible.find(entry => current.get(entry.id) === commit.id && entry.status === 'In Progress');
+    if (!taskEntry) return [];
     return [{
      key: workspaceId + ':' + commit.id,
      name: workSetName(commit, startingEnter?.interest),
      count,
      workspaceTitle: draft.title,
-     href: workSetUrl(workspaceId, commit.id),
+     href: taskUrl(workspaceId, taskEntry.id),
      storyHref: hasStoryDraft(commit) ? storyUrl(workspaceId, commit.id) : undefined
     }];
    });

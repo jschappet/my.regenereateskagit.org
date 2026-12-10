@@ -1,4 +1,7 @@
 <script lang="ts">
+ import { goto } from '$app/navigation';
+ import { mapKey } from '$lib/raft-flow.mjs';
+ import { validPoint } from '$lib/experiment-map.mjs';
  import { tick } from 'svelte';
  import EnterLocationWidget from '$lib/EnterLocationWidget.svelte';
  import TagEditor from '$lib/TagEditor.svelte';
@@ -9,8 +12,8 @@
  import { useAutosave } from '../autosave';
  import { renderMarkdown } from '$lib/markdown.mjs';
  import type { Draft } from '$lib/types';
- import { ApiError, message } from '$lib/workspace';
- import { saveWorkspace, type WorkCommit, type WorkspaceTree } from '../workspaces';
+ import { api, ApiError, documents, loadDocument, message, saveDocument, stableDocumentId, upsert } from '$lib/workspace';
+ import { saveWorkspace, workSetName, type WorkCommit, type WorkspaceTree } from '../workspaces';
 
  export let draft: Draft;
  export let tree: WorkspaceTree;
@@ -18,6 +21,62 @@
  export let initialMarkdown: string;
  export let origin: string;
  let editor: HTMLTextAreaElement | undefined;
+ let publishDialog: HTMLDialogElement;
+ let publishing = false;
+ let publishError = '';
+ let publicPlace = '';
+ const publicationKey = mapKey('enter-' + draft.revision.document_id + '-' + commit.id);
+ $: publication = $documents.find(item => item.meta?.experiment_id === publicationKey);
+ $: canSubmit = !publication || ['draft', 'changes_requested'].includes(publication.status);
+ $: point = typeof location === 'string' ? undefined : location.kind === 'map' ? location : location.mapPoint;
+
+ function openPublish() {
+  publishError = '';
+  publicPlace = publication?.meta?.location ?? (typeof location !== 'string' && location.kind === 'address'
+   ? [location.city, location.state].filter(Boolean).join(', ') : '');
+  publishDialog.showModal();
+ }
+
+ async function submitStory() {
+  if (publishing || !markdown.trim() || !publicPlace.trim() || !point || !validPoint(point)) return;
+  publishing = true;
+  publishError = '';
+  try {
+   if (!await autosave.flush()) return;
+   await api.call('experiment_workspace_ready');
+   const id = await stableDocumentId(publicationKey);
+   let current = publication;
+   if (!current) {
+    try {
+     current = await loadDocument(id);
+    } catch (cause) {
+     if (!(cause instanceof ApiError) || cause.status !== 404) throw cause;
+    }
+   }
+   if (!current || ['draft', 'changes_requested'].includes(current.status)) {
+    const title = markdown.match(/^#\s+(.+)$/m)?.[1]?.trim() || workSetName(commit, startingEnter?.interest);
+    const copy = await saveDocument({
+     doc_type: 'experiment', title, body_md: '', tags: JSON.stringify(tags),
+     meta: {
+      journey_version: 1, experiment_id: publicationKey, experiment_status: 'completed',
+      story_markdown: markdown.trim(), location: publicPlace.trim(),
+      latitude: point.latitude, longitude: point.longitude
+     }
+    }, current ?? null, id);
+    const submitted = await api.call<Draft>('content_submit', { id: copy.id }, {});
+    if (submitted) upsert(submitted);
+    else await loadDocument(id);
+   } else if (!['submitted', 'approved', 'deployed'].includes(current.status)) {
+    throw new Error('This story can’t be submitted in its current review status.');
+   }
+   publishDialog.close();
+   await goto('/enter/story/thanks/');
+  } catch (cause) {
+   publishError = message(cause);
+  } finally {
+   publishing = false;
+  }
+ }
 
  async function insertPhoto(photo: EnterPhoto) {
   const position = !preview && editor ? editor.selectionEnd : markdown.length;
@@ -113,7 +172,34 @@
  <StoryReference {draft} {tree} {commit} {origin} {insertPhoto} />
 </div>
 
+<section class="row wrap story-publish" aria-label="Publish story">
+ {#if canSubmit}
+  <button type="button" class="button primary" aria-haspopup="dialog" disabled={!markdown.trim() || publishing} on:click={openPublish}>Publish</button>
+ {:else}
+  <p role="status">{publication?.status === 'deployed' ? 'Published' : publication?.status === 'rejected' ? 'Publication declined' : 'Submitted for map review'}</p>
+ {/if}
+</section>
+
+<dialog class="modal" bind:this={publishDialog} aria-labelledby="publish-heading" on:cancel={event => { if (publishing) event.preventDefault(); }}>
+ <form on:submit|preventDefault={submitStory}>
+  <h2 id="publish-heading">Publish story</h2>
+  <p>Submit your story, its tags, and a public map location for review. Your task notes stay private.</p>
+  {#if point && validPoint(point)}
+   <p class="fine">Map coordinates {point.latitude}, {point.longitude}</p>
+   <label>Public location name <input bind:value={publicPlace} disabled={publishing} required /></label>
+  {:else}
+   <p>Add a map pin in the story’s location editor before submitting.</p>
+  {/if}
+  {#if publishError || error}<p class="alert" role="alert">{publishError || error}</p>{/if}
+  <div class="row wrap">
+   <button class="button primary" disabled={publishing || !point || !validPoint(point) || !publicPlace.trim()}>{publishing ? 'Submitting…' : 'Submit for review'}</button>
+   <button type="button" class="button" disabled={publishing} on:click={() => publishDialog.close()}>Cancel</button>
+  </div>
+ </form>
+</dialog>
+
 <style>
+ .story-publish { margin-top: 1rem; }
  .story-actions, .story-views { margin-bottom: 1rem; }
  .story-actions p { margin: 0; }
  .story-layout { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); align-items: start; gap: 1rem; }
