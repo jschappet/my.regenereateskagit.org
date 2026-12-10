@@ -12,7 +12,7 @@
  import { ApiError, message } from '$lib/workspace';
  import { storyUrl, taskUrl } from './task/tasks';
  import type { Entry } from './sample-tree';
- import { getVisibleEntries, hasStoryDraft, reconcileCompletion, saveWorkspace, type WorkspaceTree } from './workspaces';
+ import { getVisibleEntries, hasStoryDraft, reconcileCompletion, saveWorkspace, workSetName, type WorkspaceTree } from './workspaces';
 
  export let draft: Draft;
  export let initialTree: WorkspaceTree;
@@ -45,7 +45,7 @@
  $: entriesById = new Map(entries.map(entry => [entry.id, entry]));
  $: workSets = (initialTree.commits ?? []).map(commit => ({
   id: commit.id,
-  name: entriesById.get(commit.startingEnterId)?.interest.trim() || 'Untitled Enter',
+  name: workSetName(commit, entriesById.get(commit.startingEnterId)?.interest),
   taskCount: commit.results.length || getBranch(visibleEntries, commit.startingEnterId).length,
   storyStarted: hasStoryDraft(commit)
  })).reverse();

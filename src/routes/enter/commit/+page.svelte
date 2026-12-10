@@ -28,6 +28,7 @@
   const minutes = Number(params.get('minutes'));
   const initialCommit: WorkCommit = {
    id, startingEnterId,
+   name: params.get('name')?.trim().slice(0, 160) || undefined,
    timing: {
     startDate: params.get('start') ?? '',
     endDate: params.get('end') ?? '',

@@ -6,7 +6,7 @@
  import { graph, message, notify, workspaceError } from '$lib/workspace';
  import { washingtonDate } from '$lib/timesheet.mjs';
  import { openCommittedEnters } from '../enter/entry-status';
- import { getVisibleEntries, readWorkspaceTree, workspaceType, type WorkCommit } from '../enter/workspaces';
+ import { getVisibleEntries, readWorkspaceTree, workspaceType, workSetName, type WorkCommit } from '../enter/workspaces';
  import { effortTotals, formatEffort, taskEffortKey } from '../enter/task/effort';
  import TaskEffort from '../enter/task/TaskEffort.svelte';
  import TaskMarkdown from '../enter/task/TaskMarkdown.svelte';
@@ -168,7 +168,7 @@
    {@const estimate = commit.timing?.estimatedMinutes}
    {@const dueDate = commit.timing?.endDate}
    <article class="work-group work-set">
-    <h3><a class="text-link" href={taskUrl(draft.revision.document_id, entry.id)}>{enterName(entry)}</a></h3>
+    <h3><a class="text-link" href={taskUrl(draft.revision.document_id, entry.id)}>{workSetName(commit, entry.interest)}</a></h3>
     <div class="row wrap">
      <span>Estimated effort · {estimate == null ? 'Unspecified' : formatEffort(estimate)}</span>
      <span>Due · {#if dueDate}<time datetime={dueDate}>{dateLabel(dueDate)}</time>{:else}No date{/if}</span>

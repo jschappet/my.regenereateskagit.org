@@ -26,6 +26,7 @@ export type CommitResult = {
 export type WorkCommit = {
  id: string;
  startingEnterId: number;
+ name?: string;
  timing: WorkTiming;
  results: CommitResult[];
  savedAt: string;
@@ -41,6 +42,10 @@ export type WorkspaceTree = {
  commits?: WorkCommit[];
  workSetStatuses?: true;
 };
+
+export function workSetName(commit: WorkCommit, startingEnterName?: string) {
+ return commit.name?.trim() || startingEnterName?.trim() || 'Untitled work set';
+}
 
 export function hasStoryDraft(commit: WorkCommit) {
  return !!commit.storyMarkdown?.trim() || commit.storyLocation !== undefined || commit.storyTags !== undefined;

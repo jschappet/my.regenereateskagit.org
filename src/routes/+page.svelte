@@ -5,8 +5,8 @@
  import CollaboratingExperiments from '$lib/CollaboratingExperiments.svelte';
  import ExperimentMap from '$lib/ExperimentMap.svelte';
  import type { Draft } from '$lib/types';
- import { enterName, storyUrl } from './enter/task/tasks';
- import { hasStoryDraft, readWorkspaceTree, workspaceType, workSetUrl } from './enter/workspaces';
+ import { storyUrl } from './enter/task/tasks';
+ import { hasStoryDraft, readWorkspaceTree, workspaceType, workSetName, workSetUrl } from './enter/workspaces';
 
  $: experiments = $documents.filter(document => document.doc_type === 'experiment' && !isMapCopy(document));
  $: owned = $documents.filter(document => document.submitted_by === $session.profile?.user?.id);
@@ -34,7 +34,7 @@
    const workspace = document.revision.document_id;
    return (tree.commits ?? []).map(commit => {
     const entry = entries.get(commit.startingEnterId);
-    const workTitle = entry ? enterName(entry) : document.title;
+    const workTitle = workSetName(commit, entry?.interest || document.title);
     const heading = commit.storyMarkdown?.match(/^#\s+(.+)$/m)?.[1]?.trim();
     const hasStory = hasStoryDraft(commit);
     return {

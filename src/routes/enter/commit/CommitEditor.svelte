@@ -2,7 +2,7 @@
  import { tick } from 'svelte';
  import type { Draft } from '$lib/types';
  import { ApiError, message } from '$lib/workspace';
- import { getVisibleEntries, hasStoryDraft, reconcileCompletion, saveWorkspace, workspaceUrl, type CommitResult, type WorkCommit, type WorkspaceTree } from '../workspaces';
+ import { getVisibleEntries, hasStoryDraft, reconcileCompletion, saveWorkspace, workspaceUrl, workSetName, type CommitResult, type WorkCommit, type WorkspaceTree } from '../workspaces';
  import { useAutosave } from '../autosave';
  import { applyCommitStatuses, canComplete, incompleteDescendants } from '../entry-status';
  import CommitPhoto from './CommitPhoto.svelte';
@@ -12,7 +12,9 @@
  export let initialCommit: WorkCommit;
 
  const workspaceId = draft.revision.document_id;
- const doUrl = `/enter/do/?${new URLSearchParams({workspace: workspaceId, enter: String(initialCommit.startingEnterId)})}`;
+ const doParams = new URLSearchParams({ workspace: workspaceId, enter: String(initialCommit.startingEnterId) });
+ if (initialCommit.name) doParams.set('name', initialCommit.name);
+ const doUrl = `/enter/do/?${doParams}`;
  let commit = structuredClone(initialCommit);
  let savedCommit = initialCommit.savedAt ? initialCommit : undefined;
  let savedSnapshot = initialCommit.savedAt ? JSON.stringify(initialCommit) : '';
@@ -132,7 +134,7 @@
   </div>
  </div>
  {#if error}<p class="alert" role="alert">{error}</p>{/if}
- <p>{draft.title}</p>
+ <p><strong>{workSetName(commit, names.get(commit.startingEnterId))}</strong> · {draft.title}</p>
 </header>
 
 {#snippet item(result: CommitResult)}

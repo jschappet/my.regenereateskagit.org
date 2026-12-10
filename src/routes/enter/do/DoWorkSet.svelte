@@ -13,6 +13,7 @@
  export let draft: Draft;
  export let tree: WorkspaceTree;
  export let selectedId: number;
+ export let initialName = '';
 
  let dialog: HTMLDialogElement;
  let nameField: HTMLInputElement;
@@ -21,6 +22,7 @@
  let saving = false;
  let error = '';
  let status = '';
+ let name = initialName;
  let startDate = '';
  let endDate = '';
  let estimatedMinutes: number | undefined;
@@ -32,7 +34,7 @@
  $: canCompleteEdit = !!pending && canComplete(entries, pending.id);
  $: currentSets = currentWorkSets(tree.commits);
  $: displayEntries = getDoEntries(entries);
- $: canCommit = canDo(selected) && checkedIds.size > 0 && !saving;
+ $: canCommit = canDo(selected) && checkedIds.size > 0 && !!name.trim() && !saving;
 
  function getWorkBranch(workspace: WorkspaceTree, id: number) {
   return getBranch(getVisibleEntries(workspace.entries, new Set(workspace.trashedIds)), id);
@@ -52,7 +54,8 @@
   const params = new URLSearchParams({
    workspace: draft.revision.document_id,
    enter: String(selectedId),
-   commit: crypto.randomUUID()
+   commit: crypto.randomUUID(),
+   name: name.trim()
   });
   for (const entry of entries) {
    if (checkedIds.has(entry.id)) params.append('item', String(entry.id));
@@ -127,6 +130,9 @@
  <p>{draft.title} · Starting Enter <strong>{selected.interest.trim() || 'Untitled Enter'}</strong></p>
  <fieldset class="panel">
   <legend>Choose your work set</legend>
+  <label>Work set name
+   <input form="do-timing" bind:value={name} required maxlength="160" placeholder="e.g. Prepare the garden for winter" />
+  </label>
   <WorkSet entries={displayEntries} workspaceId={draft.revision.document_id} {currentSets} parentId={selected.parentId} {selectedId} {checkedIds} {toggleBranch} {editEntry} {addChild} />
  </fieldset>
 {:else}

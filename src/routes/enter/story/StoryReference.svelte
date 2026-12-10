@@ -4,7 +4,7 @@
  import { message } from '$lib/workspace';
  import type { Draft } from '$lib/types';
  import { getBranch } from '../entry-status';
- import { getVisibleEntries, type WorkCommit, type WorkspaceTree } from '../workspaces';
+ import { getVisibleEntries, workSetName, type WorkCommit, type WorkspaceTree } from '../workspaces';
  import EnterStatusBadge from '../EnterStatusBadge.svelte';
  import type { EnterPhoto, Entry } from '../sample-tree';
  import { dateLabel, enterName, taskBody } from '../task/tasks';
@@ -106,7 +106,7 @@
 {/snippet}
 
 <aside class="panel" aria-labelledby="work-reference">
- <h2 id="work-reference">Work set</h2>
+ <h2 id="work-reference">{workSetName(commit, root?.interest)}</h2>
  {#if root}
   <ul class="work-tree">{@render branch(root)}</ul>
  {:else}

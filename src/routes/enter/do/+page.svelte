@@ -7,6 +7,7 @@
 
  $: workspaceId = $page.url.searchParams.get('workspace');
  $: selectedId = Number($page.url.searchParams.get('enter'));
+ $: initialName = $page.url.searchParams.get('name') ?? '';
  $: workSet = loadWorkSet(workspaceId, selectedId);
 
  async function loadWorkSet(id: string | null, start: number) {
@@ -31,7 +32,7 @@
   {#await workSet}
    <p role="status">Loading work set…</p>
   {:then result}
-   <DoWorkSet draft={result.draft} tree={result.tree} selectedId={result.selectedId} />
+   <DoWorkSet draft={result.draft} tree={result.tree} selectedId={result.selectedId} {initialName} />
   {:catch error}
    <p class="alert" role="alert">{message(error)}</p>
   {/await}

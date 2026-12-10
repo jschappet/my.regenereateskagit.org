@@ -3,7 +3,9 @@
  import { goto } from '$app/navigation';
  import type { Draft } from '$lib/types';
  import { message } from '$lib/workspace';
- import { listWorkspaces, saveWorkspace, workspaceUrl } from './workspaces';
+ import { currentWorkSets } from './entry-status';
+ import { storyUrl } from './task/tasks';
+ import { getVisibleEntries, hasStoryDraft, listWorkspaces, readWorkspaceTree, saveWorkspace, workSetName, workSetUrl, workspaceUrl } from './workspaces';
 
  let workspaces: Draft[] = [];
  let loading = true;
@@ -12,6 +14,37 @@
  let createError = '';
  let title = '';
  let pendingId: string | null = null;
+
+ $: activeWorkSets = workspaces.flatMap(activeSets);
+
+ function activeSets(draft: Draft) {
+  try {
+   const tree = readWorkspaceTree(draft);
+   const visible = getVisibleEntries(tree.entries, new Set(tree.trashedIds));
+   const current = currentWorkSets(tree.commits);
+   const counts = new Map<string, number>();
+   for (const entry of visible) {
+    const commitId = current.get(entry.id);
+    if (commitId && entry.status === 'In Progress') counts.set(commitId, (counts.get(commitId) ?? 0) + 1);
+   }
+   const workspaceId = draft.revision.document_id;
+   return (tree.commits ?? []).slice().reverse().flatMap(commit => {
+    const count = counts.get(commit.id);
+    if (!count) return [];
+    const startingEnter = tree.entries.find(entry => entry.id === commit.startingEnterId);
+    return [{
+     key: workspaceId + ':' + commit.id,
+     name: workSetName(commit, startingEnter?.interest),
+     count,
+     workspaceTitle: draft.title,
+     href: workSetUrl(workspaceId, commit.id),
+     storyHref: hasStoryDraft(commit) ? storyUrl(workspaceId, commit.id) : undefined
+    }];
+   });
+  } catch {
+   return [];
+  }
+ }
 
  async function load() {
   loading = true;
@@ -61,6 +94,29 @@
   {#if createError}<p class="alert" role="alert">{createError}</p>{/if}
  </form>
 
+ {#if !loading && !listError}
+  <section class="panel active-work-sets" aria-labelledby="active-work-sets-heading">
+   <h2 id="active-work-sets-heading">Active Work Sets</h2>
+   {#if activeWorkSets.length}
+    <ul>
+     {#each activeWorkSets as workSet (workSet.key)}
+      <li class="row wrap between">
+       <div>
+        <a class="text-link" href={workSet.href}>{workSet.name}</a>
+        <div class="fine">{workSet.workspaceTitle} · {workSet.count} {workSet.count === 1 ? 'task' : 'tasks'} in progress</div>
+       </div>
+       {#if workSet.storyHref}
+        <a class="text-link" href={workSet.storyHref} aria-label={`Open story draft for ${workSet.name}`}>Story draft</a>
+       {/if}
+      </li>
+     {/each}
+    </ul>
+   {:else}
+    <p class="fine">No active work sets.</p>
+   {/if}
+  </section>
+ {/if}
+
  {#if loading}
   <p role="status">Loading workspaces…</p>
  {:else if listError}
@@ -84,6 +140,9 @@
  form { margin-bottom: 1.25rem; }
  form label { margin: 0 0 .4rem; }
  input { flex: 1 1 14rem; }
+ .active-work-sets h2 { margin: 0; }
+ .active-work-sets ul { margin: 0; }
+ .active-work-sets li:last-child { border-bottom: 0; }
  ul { padding: 0; }
  li { padding: .75rem 0; border-bottom: 1px solid var(--line); }
 </style>
