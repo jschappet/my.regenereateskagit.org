@@ -3,7 +3,7 @@
  import {api, message, notify, session} from '$lib/workspace';
  import {renderMarkdown} from '$lib/markdown.mjs';
  import type {Draft} from '$lib/types';
- import {AmbiguousCountyAddress, resolveNearbyStoryCrossings, resolveStoryReviewLocation} from '$lib/story-review-location.mjs';
+ import {CountyAddressSelection, resolveNearbyStoryCrossings, resolveStoryReviewLocation} from '$lib/story-review-location.mjs';
  import {validPoint} from '$lib/experiment-map.mjs';
 
  type PublicLocation = {label: string; latitude: number; longitude: number};
@@ -98,18 +98,22 @@
    if (candidates.length === 1) choose(candidates[0]);
   } catch (cause) {
    lookupError = message(cause);
-   if (cause instanceof AmbiguousCountyAddress) addressMatches = cause.matches;
+   if (cause instanceof CountyAddressSelection) addressMatches = cause.matches;
   } finally {
    resolving = false;
   }
  }
 
- async function findCrossings(addressPoint: PublicLocation) {
+ async function selectAddress(addressPoint: PublicLocation) {
   if (busy) return;
-  resolving = true;
   selectedAddress = addressPoint;
   addressMatches = [];
   lookupError = '';
+  if (request?.precision !== 'nearby') {
+   choose(addressPoint);
+   return;
+  }
+  resolving = true;
   candidates = [];
   label = '';
   latitude = undefined;
@@ -214,10 +218,10 @@
        {#if addressMatches.length}
         <section class="matches" aria-label="Private county address matches">
          <h4>County address matches</h4>
-         <p class="fine">Choose the address point to search from. The selected crossing becomes the public location.</p>
+         <p class="fine">Verify the county address before selecting it. {request.precision === 'nearby' ? 'The console uses it to find a nearby crossing.' : ''}</p>
          <div class="row wrap">
           {#each addressMatches as match}
-           <button type="button" class="button" disabled={busy} on:click={() => findCrossings(match)}>
+           <button type="button" class="button" disabled={busy} on:click={() => selectAddress(match)}>
             {match.label} · {match.latitude}, {match.longitude}
            </button>
           {/each}

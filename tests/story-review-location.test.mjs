@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {AmbiguousCountyAddress,resolveNearbyStoryCrossings,resolveStoryReviewLocation} from '../src/lib/story-review-location.mjs';
+import {CountyAddressSelection,resolveNearbyStoryCrossings,resolveStoryReviewLocation} from '../src/lib/story-review-location.mjs';
 
 const request = {kind:'address',address:'1800 Continental Place',city:'Mount Vernon',state:'WA',precision:'exact'};
 const match = {attributes:{GeneralAddress:'1800 Continental Pl',Latitude:48.42,Longitude:-122.33}};
@@ -9,7 +9,14 @@ test('county review explains the difference between an unmatched city and unmatc
  const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({features:[]}));
  await assert.rejects(resolveStoryReviewLocation(request), /Check the house number and postal city/);
  fetch.mock.mockImplementation(async () => Response.json({features:[match]}));
- await assert.rejects(resolveStoryReviewLocation({...request,address:'1800 Other Street'}), /none matched the street/);
+ await assert.rejects(resolveStoryReviewLocation({...request,address:'1800 Other Street'}), error=>{
+  assert.ok(error instanceof CountyAddressSelection);
+  assert.match(error.message,/the street differs/);
+  assert.deepEqual(error.matches,[
+   {label:'1800 Continental Pl, Mount Vernon, WA',latitude:48.42,longitude:-122.33}
+  ]);
+  return true;
+ });
  assert.deepEqual(await resolveStoryReviewLocation(request), [
   {label:'1800 Continental Pl, Mount Vernon, WA',latitude:48.42,longitude:-122.33}
  ]);
@@ -35,7 +42,7 @@ test('ambiguous nearby lookup returns private address points for a reviewer to c
  const fetch=t.mock.method(globalThis,'fetch',async()=>Response.json({features:[match,another]}));
  let matches;
  await assert.rejects(resolveStoryReviewLocation({...request,precision:'nearby'}),error=>{
-  assert.ok(error instanceof AmbiguousCountyAddress);
+  assert.ok(error instanceof CountyAddressSelection);
   matches=error.matches;
   assert.equal(matches.length,2);
   return true;

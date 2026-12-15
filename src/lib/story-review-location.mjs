@@ -55,17 +55,28 @@ async function findAddresses({address,city,state}){
  if(!features.length)throw new Error(`No county address records use house number ${number} in ${city.trim()}. Check the house number and postal city.`);
  const street=normalize(address);
  const points=new Map();
+ const suggestions=new Map();
  let matchedStreet=false;
  for(const {attributes} of features){
-  if(!attributes||![attributes.GeneralAddress,attributes.FullAddress].some(value=>normalize(value)===street))continue;
-  matchedStreet=true;
+  if(!attributes)continue;
+  const matchesStreet=[attributes.GeneralAddress,attributes.FullAddress].some(value=>normalize(value)===street);
+  if(matchesStreet)matchedStreet=true;
   const {Latitude:latitude,Longitude:longitude}=attributes;
   if(Number.isFinite(latitude)&&Math.abs(latitude)<=90&&Number.isFinite(longitude)&&Math.abs(longitude)<=180){
-   const label=[attributes.FullAddress || attributes.GeneralAddress || address.trim(),city.trim(),state.trim()].join(', ');
-   points.set(latitude.toFixed(5)+','+longitude.toFixed(5),{latitude,longitude,label});
+   const countyAddress=attributes.FullAddress || attributes.GeneralAddress;
+   const label=[countyAddress || address.trim(),city.trim(),state.trim()].join(', ');
+   const point={latitude,longitude,label};
+   const key=latitude.toFixed(5)+','+longitude.toFixed(5);
+   if(matchesStreet)points.set(key,point);
+   else if(countyAddress)suggestions.set(label+key,point);
   }
  }
- if(!matchedStreet)throw new Error(`The county found ${features.length} address record(s) with that house number and city, but none matched the street. Check the street spelling, direction (such as N or E), suffix, and unit number.`);
+ if(!matchedStreet){
+  const count=features.length;
+  const message=`The county found ${count} address ${count===1?'record':'records'} with that house number and city, but the street differs. Check the street spelling, direction, suffix, and unit number.`;
+  if(suggestions.size)throw new CountyAddressSelection([...suggestions.values()],message);
+  throw new Error(message);
+ }
  if(!points.size)throw new Error('The county matched the street address but returned no usable coordinates.');
  return [...points.values()];
 }
@@ -122,9 +133,9 @@ async function findIntersections(request, anchor) {
   }));
 }
 
-export class AmbiguousCountyAddress extends Error {
- constructor(matches) {
-  super('The county matched multiple address points. Choose the correct address point to look for a nearby crossing.');
+export class CountyAddressSelection extends Error {
+ constructor(matches, message = 'The county matched multiple address points. Choose the correct address point to look for a nearby crossing.') {
+  super(message);
   this.matches=matches;
  }
 }
@@ -141,6 +152,6 @@ export async function resolveStoryReviewLocation(request) {
  }
  const addresses = await findAddresses(request);
  if (request.precision !== 'nearby') return addresses;
- if (addresses.length > 1) throw new AmbiguousCountyAddress(addresses);
+ if (addresses.length > 1) throw new CountyAddressSelection(addresses);
  return resolveNearbyStoryCrossings(addresses[0]);
 }
