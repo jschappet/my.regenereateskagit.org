@@ -1,11 +1,11 @@
 <script lang="ts">
  import { goto } from '$app/navigation';
  import { mapKey } from '$lib/raft-flow.mjs';
- import { validPoint } from '$lib/experiment-map.mjs';
  import { onMount, tick } from 'svelte';
  import EnterLocationWidget from '$lib/EnterLocationWidget.svelte';
  import TagEditor from '$lib/TagEditor.svelte';
- import type { EnterLocation } from '$lib/enter-location.mjs';
+ import { locationLabel, type EnterLocation } from '$lib/enter-location.mjs';
+ import { storyLocationRequest, type StoryPrecision } from '$lib/story-location.mjs';
  import StoryReference from './StoryReference.svelte';
  import { photoMarkdown, storyPrompts } from './story-template';
  import type { EnterPhoto } from '../sample-tree';
@@ -24,7 +24,7 @@
  let publishDialog: HTMLDialogElement;
  let publishing = false;
  let publishError = '';
- let publicPlace = '';
+ $: locationRequest = storyLocationRequest(location, precision);
  const publicationKey = mapKey('enter-' + draft.revision.document_id + '-' + commit.id);
  $: publication = $documents.find(item => item.meta?.experiment_id === publicationKey);
  onMount(() => {
@@ -33,30 +33,25 @@
   });
  });
  $: canSubmit = !publication || ['draft', 'changes_requested'].includes(publication.status);
- $: point = typeof location === 'string' ? undefined : location.kind === 'map' ? location : location.mapPoint;
-
  function openPublish() {
   publishError = '';
-  publicPlace = publication?.meta?.location ?? (typeof location !== 'string' && location.kind !== 'map'
-   ? [location.city, location.state].filter(Boolean).join(', ') : '');
   publishDialog.showModal();
  }
 
  async function submitStory() {
-  if (publishing || !markdown.trim() || !publicPlace.trim() || !point || !validPoint(point)) return;
+  if (publishing || !markdown.trim() || !locationRequest) return;
+  const request = locationRequest;
   publishing = true;
   publishError = '';
+  let current: Draft | undefined;
   try {
    if (!await autosave.flush()) return;
    await api.call('experiment_workspace_ready');
    const id = await stableDocumentId(publicationKey);
-   let current = publication;
-   if (!current) {
-    try {
-     current = await loadDocument(id);
-    } catch (cause) {
-     if (!(cause instanceof ApiError) || cause.status !== 404) throw cause;
-    }
+   try {
+    current = await loadDocument(id);
+   } catch (cause) {
+    if (!(cause instanceof ApiError) || cause.status !== 404) throw cause;
    }
    if (!current || ['draft', 'changes_requested'].includes(current.status)) {
     const title = markdown.match(/^#\s+(.+)$/m)?.[1]?.trim() || workSetName(commit, startingEnter?.interest);
@@ -64,8 +59,7 @@
      doc_type: 'experiment', title, body_md: '', tags: JSON.stringify(tags),
      meta: {
       journey_version: 1, experiment_id: publicationKey, experiment_status: 'completed',
-      story_markdown: markdown.trim(), location: publicPlace.trim(),
-      latitude: point.latitude, longitude: point.longitude
+      story_markdown: markdown.trim(), private_story_location: request
      }
     }, current ?? null, id);
     const submitted = await api.call<Draft>('content_submit', { id: copy.id }, {});
@@ -100,13 +94,14 @@
  const startingEnter = tree.entries.find(entry => entry.id === commit.startingEnterId);
  let markdown = initialMarkdown;
  let location: EnterLocation = commit.storyLocation ?? startingEnter?.location ?? '';
+ let precision: StoryPrecision = commit.storyPrecision ?? 'area';
  let tags = [...(commit.storyTags ?? startingEnter?.tags ?? [])];
- let savedStory = JSON.stringify({ storyMarkdown: markdown, storyLocation: location, storyTags: tags });
+ let savedStory = JSON.stringify({ storyMarkdown: markdown, storyLocation: location, storyPrecision: precision, storyTags: tags });
  let preview = false;
  let saving = false;
  let error = '';
 
- $: story = { storyMarkdown: markdown, storyLocation: location, storyTags: tags };
+ $: story = { storyMarkdown: markdown, storyLocation: location, storyPrecision: precision, storyTags: tags };
  $: snapshot = JSON.stringify(story);
  $: dirty = snapshot !== savedStory;
  const autosave = useAutosave(() => snapshot !== savedStory, save);
@@ -169,7 +164,14 @@
   {/if}
   <section class="story-details" aria-label="Story location and tags">
    <h2>Location</h2>
-   <EnterLocationWidget bind:location placeAddressOnMap />
+   <EnterLocationWidget bind:location namedOnly />
+   <label>Public map precision
+    <select bind:value={precision}>
+     <option value="area">Approximate area</option>
+     <option value="nearby">Nearby intersection</option>
+     <option value="exact">Exact location</option>
+    </select>
+   </label>
    <h2>Tags</h2>
    <TagEditor bind:tags />
    <div class="row wrap story-publish" aria-label="Publish story">
@@ -190,22 +192,24 @@
 <dialog class="modal" bind:this={publishDialog} aria-labelledby="publish-heading" on:cancel={event => { if (publishing) event.preventDefault(); }}>
  <form on:submit|preventDefault={submitStory}>
   <h2 id="publish-heading">Publish story</h2>
-  <p>Submit your story, its tags, and a public map location for review. Your task notes stay private.</p>
-  {#if point && validPoint(point)}
-   <p class="fine">Map coordinates {point.latitude}, {point.longitude}</p>
-   <label>Public location name <input bind:value={publicPlace} disabled={publishing} required /></label>
+  <p>Submit your story and tags for review. A reviewer will verify the location before it appears on the map.</p>
+  {#if locationRequest}
+   <p><strong>Location for review</strong> {locationLabel(location)}</p>
+   <p><strong>Public map precision</strong> {precision === 'area' ? 'Approximate area' : precision === 'nearby' ? 'Nearby intersection' : 'Exact location'}</p>
   {:else}
-   <p>Add a map pin in the story’s location editor before submitting.</p>
+   <p>Add a street address or cross streets in the story’s Location section.</p>
   {/if}
   {#if publishError || error}<p class="alert" role="alert">{publishError || error}</p>{/if}
   <div class="row wrap">
-   <button class="button primary" disabled={publishing || !point || !validPoint(point) || !publicPlace.trim()}>{publishing ? 'Submitting…' : 'Submit for review'}</button>
+   <button class="button primary" disabled={publishing || !locationRequest}>{publishing ? 'Submitting…' : 'Submit for review'}</button>
    <button type="button" class="button" disabled={publishing} on:click={() => publishDialog.close()}>Cancel</button>
   </div>
  </form>
 </dialog>
 
 <style>
+ dialog { max-height: calc(100dvh - 2rem); overflow: auto; }
+ dialog .row { margin-top: 1rem; }
  .story-publish { margin-top: 1rem; }
  .story-actions, .story-views { margin-bottom: 1rem; }
  .story-actions p { margin: 0; }

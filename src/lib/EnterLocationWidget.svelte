@@ -4,7 +4,7 @@
 
  export let location:EnterLocation='';
  export let disabled=false;
- export let placeAddressOnMap=false;
+ export let namedOnly=false;
  let addressPinOpen=false;
 
  let dialog:HTMLDialogElement;
@@ -17,17 +17,17 @@
  let latitude:number|undefined,longitude:number|undefined;
 
  $: selection=mapLocation(latitude,longitude,mapPrecision);
- $: canPlaceNamedLocation=mode==='intersection'||(mode==='address'&&placeAddressOnMap);
+ $: canPlaceNamedLocation=!namedOnly&&mode==='intersection';
  $: namedLocation=mode==='intersection'
   ? intersectionLocation({street,crossStreet,city,state})
-  : addressLocation({address,city,state},addressPrecision);
+  : addressLocation({address,city,state},namedOnly?'street':addressPrecision);
  $: result=mode==='map' ? selection
   : namedLocation&&canPlaceNamedLocation&&selection ? {...namedLocation,mapPoint:selection} : namedLocation;
- $: summary=locationLabel(location);
+ $: summary=namedOnly&&typeof location!=='string'&&location.kind==='map'?'':locationLabel(location);
 
  function edit(){
   const saved=typeof location==='string'?null:location;
-  mode=saved?.kind??'address';
+  mode=namedOnly&&saved?.kind==='map'?'address':saved?.kind??'address';
   address=typeof location==='string'?location:saved?.kind==='address'?saved.address:'';
   street=saved?.kind==='intersection'?saved.street:'';
   crossStreet=saved?.kind==='intersection'?saved.crossStreet:'';
@@ -41,6 +41,11 @@
   addressPinOpen=!!point;
   open=true;
   dialog.showModal();
+ }
+
+ function clearPoint(){
+  latitude=undefined;
+  longitude=undefined;
  }
 
  function choose(lat:number,lon:number){
@@ -76,43 +81,43 @@
  {#if open}
   <h2>Set location</h2>
   <label>Enter location by
-   <select bind:value={mode}><option value="address">Address</option><option value="intersection">Cross streets</option><option value="map">Map pin or coordinates</option></select>
+   <select bind:value={mode} on:change={clearPoint}><option value="address">Address</option><option value="intersection">Cross streets</option>{#if !namedOnly}<option value="map">Map pin or coordinates</option>{/if}</select>
   </label>
   {#if mode!=='map'}
    {#if mode==='address'}
-    <label>Street address{addressPrecision==='city'?' (optional)':''}<input type="text" autocomplete="address-line1" bind:value={address}/></label>
+    <label>Street address{!namedOnly&&addressPrecision==='city'?' (optional)':''}<input type="text" autocomplete="address-line1" bind:value={address} on:input={clearPoint}/></label>
    {:else}
     <div class="location-fields">
-     <label>First street<input type="text" bind:value={street} /></label>
-     <label>Cross street<input type="text" bind:value={crossStreet} /></label>
+     <label>First street<input type="text" bind:value={street} on:input={clearPoint} /></label>
+     <label>Cross street<input type="text" bind:value={crossStreet} on:input={clearPoint} /></label>
     </div>
    {/if}
    <div class="location-fields">
-    <label>City<input type="text" autocomplete="address-level2" bind:value={city}/></label>
-    <label>State or province<input type="text" autocomplete="address-level1" bind:value={state}/></label>
+    <label>City<input type="text" autocomplete="address-level2" bind:value={city} on:input={clearPoint}/></label>
+    <label>State or province<input type="text" autocomplete="address-level1" bind:value={state} on:input={clearPoint}/></label>
    </div>
-   {#if mode==='address'}
+   {#if mode==='address'&&!namedOnly}
     <label>Preferred publishing precision
-     <select bind:value={addressPrecision}>
+     <select bind:value={addressPrecision} on:change={clearPoint}>
       <option value="city">City and state</option><option value="street">Street address</option>
      </select>
     </label>
     <p class="fine">The full address you enter is saved with this preference.</p>
    {/if}
    {#if canPlaceNamedLocation}
-    <button type="button" class="button" aria-expanded={addressPinOpen} on:click={()=>{addressPinOpen=!addressPinOpen;}}>{selection?'Adjust map pin':mode==='intersection'?'Place intersection on map':'Place address on map'}</button>
+    <button type="button" class="button" aria-expanded={addressPinOpen} on:click={()=>{addressPinOpen=!addressPinOpen;}}>{addressPinOpen?'Hide map':selection?'Adjust map pin':'Place intersection on map'}</button>
    {/if}
   {/if}
   {#if mode==='map'||(canPlaceNamedLocation&&addressPinOpen)}
    <label>Detail to save
-    <select bind:value={mapPrecision}>
+    <select bind:value={mapPrecision} on:change={clearPoint}>
      <option value="area">Approximate area</option><option value="pin">Exact pin</option>
     </select>
    </label>
    <p class="fine">{mapPrecision==='area'?'Only coordinates rounded to 0.01° are saved, roughly a 1 km grid.':'Pin coordinates are saved to five decimal places.'} Click the Skagit map or enter coordinates below.</p>
    <EnterLocationMap chosen={selection} {choose}/>
    {#if mode!=='map'&&selection}
-    <button type="button" class="button" on:click={()=>{latitude=undefined;longitude=undefined;}}>Clear map pin</button>
+    <button type="button" class="button" on:click={clearPoint}>Clear map pin</button>
    {/if}
    <div class="location-fields">
     <label>Latitude<input type="number" min="-90" max="90" step="any" bind:value={latitude}/></label>

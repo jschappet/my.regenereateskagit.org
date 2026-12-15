@@ -56,10 +56,11 @@ export function experimentMapPlaces(experiments,documents,stories=[]){
 export function communityMapPlaces(records){
  const places=new Map();
  for(const record of records.filter(validPoint)){
-  const {id,title,latitude,longitude,viewer_id}=record;
+  const {id,title,latitude,longitude,viewer_id,location_precision}=record;
   const coordinateKey=longitude+','+latitude;
-  const key='community:'+coordinateKey;
-  if(!places.has(key))places.set(key,{key,coordinateKey,community:true,coordinates:[longitude,latitude],experiments:[]});
+  const approximate=location_precision==='area';
+  const key='community:'+coordinateKey+(approximate?':area':'');
+  if(!places.has(key))places.set(key,{key,coordinateKey,community:true,approximate,coordinates:[longitude,latitude],experiments:[]});
   const place=places.get(key);
   if(!place.experiments.some(experiment=>experiment.id===id)){
    place.experiments.push({id,title,location:'',href:viewer_id

@@ -1,3 +1,4 @@
+import type { StoryPrecision } from '$lib/story-location.mjs';
 import type { EnterLocation } from '$lib/enter-location.mjs';
 import type { Draft } from '$lib/types';
 import { api, loadDocument, saveDocument } from '$lib/workspace';
@@ -32,6 +33,7 @@ export type WorkCommit = {
  savedAt: string;
  storyMarkdown?: string;
  storyLocation?: EnterLocation;
+ storyPrecision?: StoryPrecision;
  storyTags?: string[];
 };
 

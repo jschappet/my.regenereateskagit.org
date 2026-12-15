@@ -28,7 +28,10 @@
  $: riverPath=path&&geography?path(geography.rivers):'';
  $: pins=projection?places.map(place=>{
   const [x,y]=transform.apply(projection(place.coordinates));
-  return {place,point:[x+(place.community&&ownKeys.has(place.coordinateKey)?34:0),y]};
+  const [lon,lat]=place.coordinates;
+  const west=projection([lon-.005,lat-.005]), east=projection([lon+.005,lat+.005]);
+  const area=place.approximate?[Math.abs(east[0]-west[0])*transform.k,Math.abs(east[1]-west[1])*transform.k]:null;
+  return {place,area,point:[x+(!area&&place.community&&ownKeys.has(place.coordinateKey)?34:0),y]};
  }).filter(({point:[x,y]})=>x>=16&&x<=width-16&&y>=16&&y<=height-16):[];
 
  onMount(()=>{
@@ -83,11 +86,11 @@
     </g>
    {/if}
   </svg>
-  {#each pins as {place,point:[x,y]} (place.key)}
-   <button type="button" class="map-pin" class:community={place.community} class:story-pin={place.experiments.every(entry=>entry.storyDraft)} style:left={x+'px'} style:top={y+'px'} aria-pressed={selected===place.key}
-    aria-label={(place.community?'Community: ':'Yours: ')+place.experiments.map(experiment=>experiment.title).join(', ')}
+  {#each pins as {place,area,point:[x,y]} (place.key)}
+   <button type="button" class="map-pin" class:community={place.community} class:approximate={!!area} style:width={area ? area[0]+'px' : undefined} style:height={area ? area[1]+'px' : undefined} class:story-pin={place.experiments.every(entry=>entry.storyDraft)} style:left={x+'px'} style:top={y+'px'} aria-pressed={selected===place.key}
+    aria-label={(area?'Approximate area: ':place.community?'Community: ':'Yours: ')+place.experiments.map(experiment=>experiment.title).join(', ')}
     on:click={()=>{selected=selected===place.key?'':place.key;}}>
-    <span aria-hidden="true">{place.experiments.length>1?place.experiments.length:place.community?'○':place.experiments[0].storyDraft?'✦':'◆'}</span>
+    <span aria-hidden="true">{area?'':place.experiments.length>1?place.experiments.length:place.community?'○':place.experiments[0].storyDraft?'✦':'◆'}</span>
    </button>
   {/each}
   {#if error}<p class="map-status" role="status">{error}</p>
@@ -99,6 +102,7 @@
   <span><b aria-hidden="true">◆</b> Your experiments</span>
   {#if stories.length}<span><b class="story-pin" aria-hidden="true">✦</b> Your story drafts</span>{/if}
   <span><b class="community" aria-hidden="true">○</b> Community experiments</span>
+  {#if places.some(place=>place.approximate)}<span>Shaded areas indicate approximate locations</span>{/if}
  </div>
  {#if communityError}<p class="fine" role="status">{communityError}</p>{/if}
  {#if current}
@@ -133,6 +137,8 @@
 </section>
 
 <style>
+ .map-pin.community.approximate { min-width: 5px; min-height: 5px; padding: 0; border-radius: 1px; background: #3c725a55; border: 1px solid #3c725a; box-shadow: none; }
+
  .basin-swatch{display:inline-block;width:.8em;height:.8em;border:1px solid #80997d;border-radius:2px}
  .experiment-map{margin-bottom:28px}
  .map-header{display:flex;justify-content:space-between;align-items:end;gap:12px;flex-wrap:wrap;margin-bottom:14px}
