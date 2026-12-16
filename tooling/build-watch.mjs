@@ -26,7 +26,7 @@ function changed(){
 }
 // Watch inputs, not generated output or dependencies. Full SvelteKit builds also
 // rerun prerendering and the static adapter, including client-only CSS changes.
-for(const directory of ['src','static','vendor','tooling']){
+for(const directory of ['src','static','vendor','tooling','content']){
  if(existsSync(directory))watchers.push(watch(directory,{recursive:true},changed));
 }
 watchers.push(watch('.',(_event,name)=>{

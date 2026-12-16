@@ -1,4 +1,5 @@
 <script lang="ts">
+ import StoryPromptsEditor from './StoryPromptsEditor.svelte';
  import {onMount, tick} from 'svelte';
  import {api, message, notify, session} from '$lib/workspace';
  import {renderMarkdown} from '$lib/markdown.mjs';
@@ -160,6 +161,7 @@
 {#if !reviewer}
  <p class="panel">This page requires administrator or reviewer access for this site.</p>
 {:else}
+ <StoryPromptsEditor />
  {#if error}<p role="alert" class="alert">{error}</p>{/if}
  <div class="review-layout">
   <section class="panel queue" aria-labelledby="queue-heading">

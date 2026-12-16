@@ -143,7 +143,7 @@
  <div class="panel">
   <details class="story-guide" open>
    <summary>How to write your story</summary>
-   <p id="story-help">Start with a moment you remember. Use a few concrete details to bring readers into it, then tell them what changed and why it mattered. Add a photo where it helps readers see what happened.</p>
+   <p id="story-help">All your work so far is at the bottom of the page in case you need it. Start with a moment you remember. Use a few concrete details to bring readers into it, then tell them what changed and why it mattered. Add a photo where it helps readers see what happened.</p>
    <ul>
     {#each storyPrompts as prompt}
      <li>{prompt}</li>

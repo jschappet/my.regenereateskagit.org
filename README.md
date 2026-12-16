@@ -188,3 +188,20 @@ Requires HERON's `2026-11-06-000004_invitation_role_groups` migration. Existing
 test invitations are not migrated into role groups. In `dev:preview`, sign in as
 `guest` with any sample password to review recipient actions; other sample
 usernames use the owner identity. No real mail is sent in sample preview.
+
+### Story prompts
+
+Site administrators and reviewers can edit prompts in **Manage Content → Story prompts**.
+Saving a draft keeps it in Heron for more editing. Publishing makes that revision
+available to the next site build. Run the normal site deploy to update Draft Story.
+
+With `HERON_BUILD_ORIGIN` set to this site's Heron origin, the build reads
+`/api/config/story-prompts` and fails if Heron cannot supply a valid published
+revision. Local builds without that variable use `content/story-prompts.json`.
+
+For the initial rollout, deploy the updated Heron backend first. Run the frontend
+locally against that site using `HERON_ORIGIN`, open the editor as a reviewer or
+admin, and publish the five prefilled prompts. Alternatively, use a one-time
+frontend build without `HERON_BUILD_ORIGIN` to make the editor available on the
+site for that first publish. The production build can then fetch the published
+revision.

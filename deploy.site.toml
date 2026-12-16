@@ -6,7 +6,7 @@ build_dir = "/home/jimmy/git/sites/my.regenerateskagit.org"
 # Set the real repository URL when this standalone project is committed/pushed.
 git_repo = ""
 git_branch = "main"
-build_cmd = "npm run build"
+build_cmd = "HERON_BUILD_ORIGIN=https://my.regenerateskagit.org npm run build"
 output_dir = "dist"
 backend = ""
 [hooks]

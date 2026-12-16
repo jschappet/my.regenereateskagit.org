@@ -4,13 +4,8 @@ import type { CommitResult } from '../workspaces';
 import { displayPhotoUrl } from '../photo-url';
 import { taskBody } from '../task/tasks';
 
-export const storyPrompts = [
- 'What drew you to this work, and what did you hope would happen?',
- 'What moment would help someone picture what it was like to be there? What did you see, hear, or notice?',
- 'What surprised you or changed your plans? How did you respond?',
- 'What changed for the people or place involved? What did you observe that showed you the difference?',
- 'What question are you left with, or what would you try next?'
-];
+declare const __STORY_PROMPTS__: string[];
+export const storyPrompts = __STORY_PROMPTS__;
 
 export function storyPhotos(entry: Entry, result: CommitResult | undefined, note: string, origin: string) {
  const photos: EnterPhoto[] = [
