@@ -41,7 +41,7 @@
  }
 </script>
 
-<svelte:head><title>Commit · Enter Workspaces</title></svelte:head>
+<svelte:head><title>Commit · Idea Trees</title></svelte:head>
 
 <div class="enter-shell">
  {#key commit}
@@ -55,7 +55,7 @@
    {#if params.has('workspace') && params.has('enter')}
     <a class="text-link" href={`/enter/do/?${new URLSearchParams({workspace: params.get('workspace')!, enter: params.get('enter')!})}`}>Back to Do</a>
    {:else}
-    <a class="text-link" href="/enter/">Enter Workspaces</a>
+    <a class="text-link" href="/enter/">Idea Trees</a>
    {/if}
   {/await}
  {/key}

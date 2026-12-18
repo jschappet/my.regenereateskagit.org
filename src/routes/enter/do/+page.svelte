@@ -21,11 +21,11 @@
  }
 </script>
 
-<svelte:head><title>Do · Enter Workspaces</title></svelte:head>
+<svelte:head><title>Do · Idea Trees</title></svelte:head>
 
 <div class="enter-shell">
  <header>
-  <a class="text-link" href={workspaceId ? workspaceUrl(workspaceId) : '/enter/'}>Back to Enter Workspace{workspaceId ? '' : 's'}</a>
+  <a class="text-link" href={workspaceId ? workspaceUrl(workspaceId) : '/enter/'}>{workspaceId ? 'Edit Idea Tree' : 'Back to Idea Trees'}</a>
   <h1>Do</h1>
  </header>
  {#key workSet}

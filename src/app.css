@@ -48,3 +48,61 @@
  overflow-wrap: anywhere;
  white-space: pre-wrap;
 }
+
+[data-phase="dreaming"] {
+ --phase-accent: #0d83ae;
+ --phase-ink: #075873;
+ --phase-surface: #e9f4f8;
+ --phase-hover: #3598bb;
+}
+
+[data-phase="doing"] {
+ --phase-accent: #dd5a54;
+ --phase-ink: #8c3330;
+ --phase-surface: #fcefed;
+ --phase-hover: #e37671;
+}
+
+[data-phase="mapping"] {
+ --phase-accent: #6a804f;
+ --phase-ink: #435532;
+ --phase-surface: #f1f4ec;
+ --phase-hover: #85976f;
+}
+
+[data-phase] > .topbar {
+ background: var(--phase-surface);
+ box-shadow: inset 0 -2px var(--phase-accent);
+}
+
+[data-phase] :is(.topbar-title, .main-content h1, .main-content h2, .map-header h2, .text-link) {
+ color: var(--phase-ink);
+}
+
+[data-phase] .button.primary {
+ background: var(--phase-accent);
+ border-color: var(--phase-ink);
+ color: #000;
+}
+
+[data-phase] .button.primary:hover:not(:disabled) {
+ background: var(--phase-hover);
+}
+
+[data-phase] .button.secondary {
+ border-color: var(--phase-ink);
+ color: var(--phase-ink);
+}
+
+[data-phase] .button.secondary:hover:not(:disabled) {
+ background: var(--phase-surface);
+}
+
+[data-phase] :is(button, a, input, select, textarea):focus-visible {
+ outline: 2px solid var(--phase-ink);
+ outline-offset: 2px;
+}
+
+[data-phase] input[type="checkbox"] {
+ accent-color: var(--phase-ink);
+}

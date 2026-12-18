@@ -18,7 +18,7 @@
   {:catch error}
    <div class="enter-shell">
     <p role="alert">{message(error)}</p>
-    <a class="text-link" href="/enter/">Back to Enter Workspaces</a>
+    <a class="text-link" href="/enter/">Back to Idea Trees</a>
    </div>
   {/await}
  {/key}

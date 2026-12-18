@@ -73,10 +73,10 @@ export async function openWorkspace(id: string) {
 }
 
 export function readWorkspaceTree(draft: Draft): WorkspaceTree {
- if (draft.doc_type !== workspaceType || !draft.details) throw new Error('Enter Workspace not found.');
+ if (draft.doc_type !== workspaceType || !draft.details) throw new Error('Idea Tree not found.');
  const tree: WorkspaceTree = JSON.parse(draft.details);
  if (tree.version !== 1 || !Array.isArray(tree.entries) || !Array.isArray(tree.trashedIds)) {
-  throw new Error('This Enter Workspace could not be opened.');
+  throw new Error('This Idea Tree could not be opened.');
  }
  const entries = normalizeStatuses(tree.entries, tree.commits, !tree.workSetStatuses);
  return { ...tree, workSetStatuses: true, entries: reconcileCompletion(entries, tree.trashedIds, undefined, tree.commits) };

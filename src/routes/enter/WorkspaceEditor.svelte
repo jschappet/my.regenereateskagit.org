@@ -178,12 +178,12 @@
 </script>
 
 <svelte:head>
- <title>{draft.title} · Enter Workspaces</title>
+ <title>{draft.title} · Idea Trees</title>
 </svelte:head>
 
 <div class="enter-shell">
  <header>
-  <a class="text-link" href="/enter/" on:click|preventDefault={() => leaveWorkspace('/enter/')}>Enter Workspaces</a>
+  <a class="text-link" href="/enter/" on:click|preventDefault={() => leaveWorkspace('/enter/')}>Idea Trees</a>
   <h1>{draft.title}</h1>
   <div class="workspace-actions">
    <p class="fine" role="status">{saving ? 'Saving…' : storageError ? 'Changes could not be saved' : dirty ? 'Saving soon…' : 'Saved'}</p>

@@ -101,7 +101,7 @@
 <header>
  <div class="row wrap">
   <a class="text-link" href={doUrl}>Back to Do</a>
-  <a class="text-link" href={workspaceUrl(workspaceId)}>Enter Workspace</a>
+  <a class="text-link" href={workspaceUrl(workspaceId)}>Idea Tree</a>
  </div>
  <h1>Commit</h1>
  <div class="row wrap between commit-actions">

@@ -1,4 +1,4 @@
-<svelte:head><title>Story submitted · Enter Workspaces</title></svelte:head>
+<svelte:head><title>Story submitted · Idea Trees</title></svelte:head>
 
 <div class="enter-shell">
  <section class="panel">

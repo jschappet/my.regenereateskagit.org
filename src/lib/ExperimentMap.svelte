@@ -58,7 +58,7 @@
  function reset(){if(behavior)select(svg).call(behavior.transform,zoomIdentity);}
 </script>
 
-<section class="panel experiment-map" aria-label="Experiments and story drafts map">
+<section class="panel experiment-map" data-phase="mapping" aria-label="Experiments and story drafts map">
  <div class="map-header">
   <div><h2>Map view</h2><p>Skagit watershed</p></div>
   <div class="map-controls" role="group" aria-label="Map zoom">
@@ -141,7 +141,7 @@
 
  .basin-swatch{display:inline-block;width:.8em;height:.8em;border:1px solid #80997d;border-radius:2px}
  .experiment-map{margin-bottom:28px}
- .map-header{display:flex;justify-content:space-between;align-items:end;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+ .map-header{display:flex;justify-content:space-between;align-items:end;gap:12px;flex-wrap:wrap;margin-bottom:14px;padding:10px 12px;border-radius:6px;background:var(--phase-surface);border-inline-start:3px solid var(--phase-accent)}
  h2{margin:0 0 4px}
  .map-header p{margin:0;color:var(--muted)}
  .map-controls{display:flex;gap:6px;flex-wrap:wrap}

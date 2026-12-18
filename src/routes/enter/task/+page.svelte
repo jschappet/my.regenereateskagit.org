@@ -14,7 +14,7 @@
  }
 </script>
 
-<svelte:head><title>Task notes · Enter Workspaces</title></svelte:head>
+<svelte:head><title>Task notes · Idea Trees</title></svelte:head>
 
 <div class="enter-shell task-shell">
  <a class="text-link" href="/todos/">← Todo list</a>

@@ -34,7 +34,7 @@ export function markdown(doc,paths,prefix='',rewrite=text=>text){
 function enterTree(doc){
  const tree=JSON.parse(doc.details??'null');
  if(tree?.version!==1||!Array.isArray(tree.entries)||!Array.isArray(tree.trashedIds)){
-  throw new Error('This Enter Workspace could not be opened.');
+  throw new Error('This Idea Tree could not be opened.');
  }
  return tree;
 }
@@ -207,7 +207,7 @@ async function buildArchive({parent,documents,client,history=false,origin,fetchA
   onProgress('Collecting work records…');const log=await client.call('content_work_markdown',{id:doc.id});
   if(log)files[doc===parent?'work-log.md':`work/${paths.get(doc.revision.document_id)}`]=strToU8(log);
  }
- files['README.md']=strToU8(`# ${parent.title}\n\nThis is your private RAFT ${enter?'Enter Workspace':'experiment'} archive. Start with [${paths.get(parent.revision.document_id)}](${paths.get(parent.revision.document_id)}).\n\nEach Markdown document includes its permanent ID, saved revision, and relationships in YAML frontmatter. Files can be read and edited without Heron. Links to documents outside this folder remain as permanent references.\n\n${history?'The history folder contains complete saved revisions.\n\n':''}Attachments are stored locally in attachments/. Sharing this folder shares its private contents.\n${warnings.length?'\n## References not downloaded\n\n'+[...new Set(warnings)].map(w=>'- '+w).join('\n')+'\n':''}`);
+ files['README.md']=strToU8(`# ${parent.title}\n\nThis is your private RAFT ${enter?'Idea Tree':'experiment'} archive. Start with [${paths.get(parent.revision.document_id)}](${paths.get(parent.revision.document_id)}).\n\nEach Markdown document includes its permanent ID, saved revision, and relationships in YAML frontmatter. Files can be read and edited without Heron. Links to documents outside this folder remain as permanent references.\n\n${history?'The history folder contains complete saved revisions.\n\n':''}Attachments are stored locally in attachments/. Sharing this folder shares its private contents.\n${warnings.length?'\n## References not downloaded\n\n'+[...new Set(warnings)].map(w=>'- '+w).join('\n')+'\n':''}`);
  files['export.json']=strToU8(JSON.stringify({schema_version:1,exported_at:new Date().toISOString(),...(enter?{workspace_id:parent.revision.document_id}:{experiment_id:parent.revision.document_id}),documents:docs.map(d=>({document_id:d.revision.document_id,path:paths.get(d.revision.document_id),revision_id:d.revision.revision_id})),history,attachments:[...assets.values()],warnings},null,2));
  onProgress('Preparing your folder…');
  return {warnings:[...new Set(warnings)],bytes:zipSync(files,{level:6}),filename:`${slug(parent.title)}.zip`,files:Object.keys(files)};

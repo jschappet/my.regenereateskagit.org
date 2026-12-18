@@ -22,20 +22,20 @@
  }
 </script>
 
-<svelte:head><title>Draft Story · Enter Workspaces</title></svelte:head>
+<svelte:head><title>Draft Story · Idea Trees</title></svelte:head>
 
 <div class="enter-shell">
  {#await source}
   <h1>Draft Story</h1>
   <p role="status">Loading story…</p>
  {:then result}
-  <a class="text-link" href={result.taskBack ?? workspaceUrl(result.draft.revision.document_id)}>{result.taskBack ? 'Back to Task' : 'Back to Enter Workspace'}</a>
+  <a class="text-link" href={result.taskBack ?? workspaceUrl(result.draft.revision.document_id)}>{result.taskBack ? 'Back to Task' : 'Back to Idea Tree'}</a>
   <h1>Draft Story</h1>
   {#key source}
    <StoryEditor draft={result.draft} tree={result.tree} commit={result.commit} initialMarkdown={result.commit.storyMarkdown ?? ''} origin={$page.url.origin} />
   {/key}
  {:catch error}
-  <a class="text-link" href={workspaceId ? workspaceUrl(workspaceId) : '/enter/'}>Back to Enter Workspaces</a>
+  <a class="text-link" href={workspaceId ? workspaceUrl(workspaceId) : '/enter/'}>Back to Idea Trees</a>
   <h1>Draft Story</h1>
   <p class="alert" role="alert">{message(error)}</p>
  {/await}

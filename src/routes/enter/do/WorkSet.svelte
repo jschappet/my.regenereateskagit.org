@@ -10,8 +10,6 @@
  export let selectedId: number;
  export let checkedIds: Set<number>;
  export let toggleBranch: (id: number, checked: boolean) => void;
- export let editEntry: (entry: Entry) => void;
- export let addChild: (entry: Entry) => void;
  export let parentId: number | null = null;
 
  $: children = entries.filter(entry => entry.parentId === parentId);
@@ -27,12 +25,8 @@
       <span class="entry-title">{entry.interest.trim() || 'Untitled Enter'}</span>
      </label>
      <EnterStatusBadge status={entry.status} href={workSetUrl(workspaceId, currentSets.get(entry.id))} />
-     <div class="row wrap">
-      <button type="button" class="button small" aria-label={`Edit ${entry.interest.trim() || 'Untitled Enter'}`} on:click={() => editEntry(entry)}>Edit</button>
-      <button type="button" class="button small" aria-label={`Add Baby to ${entry.interest.trim() || 'Untitled Enter'}`} on:click={() => addChild(entry)}>Add Baby</button>
-     </div>
     </div>
-    <svelte:self {entries} {workspaceId} {currentSets} {selectedId} {checkedIds} {toggleBranch} {editEntry} {addChild} parentId={entry.id} />
+    <svelte:self {entries} {workspaceId} {currentSets} {selectedId} {checkedIds} {toggleBranch} parentId={entry.id} />
    </li>
   {/each}
  </ul>
@@ -45,5 +39,5 @@
  input { flex: none; width: 1rem; margin: .25rem 0 0; }
  .entry-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .35rem; padding: .25rem; }
  .entry-title { min-width: 0; overflow-wrap: anywhere; }
- .start { background: #e9eddf; }
+ .start { background: var(--phase-surface, #e9eddf); }
 </style>

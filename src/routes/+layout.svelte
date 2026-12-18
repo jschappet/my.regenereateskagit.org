@@ -2,11 +2,13 @@
  import {onMount} from 'svelte';import {page} from '$app/stores';import {beforeNavigate} from '$app/navigation';
  import '../app.css';import Icon from '$lib/Icon.svelte';import SignIn from '$lib/SignIn.svelte';import CreateDialog from '$lib/CreateDialog.svelte';
  import {documents,session,bootstrap,signOut,message,toast,workspaceError,dirtyEditor} from '$lib/workspace';
+ import NewWorkspaceDialog from './enter/NewWorkspaceDialog.svelte';
+ let newWorkspaceDialog: NewWorkspaceDialog;
  let mobile=false,sidebarCollapsed=false,logoutError='';
  let mounted = false, bootstrapped = false;
  const mainNavigation = [
   {path:'/todos/', label:'Todo list', icon:'check'},
-  {path:'/enter/', label:'Enter Workspaces', icon:'library'},
+  {path:'/enter/', label:'Idea Trees', icon:'library'},
   {path:'/exports/', label:'Take your work', icon:'download'}
  ];
  const moreNavigation = [
@@ -22,6 +24,16 @@
  }
  $: tagPreview = $page.url.pathname === '/tag-widget/';
  $: enterPage = $page.url.pathname.startsWith('/enter/');
+ $: phase = workspacePhase($page.url);
+
+ function workspacePhase(url: URL) {
+  const path = url.pathname.replace(/\/$/, '');
+  if (path === '/enter') return 'dreaming';
+  if (['/todos', '/enter/do', '/enter/task', '/enter/commit'].includes(path)) return 'doing';
+  if (path === '/experiments' && !url.searchParams.get('id')) return 'mapping';
+  return undefined;
+ }
+
  onMount(() => { mounted = true; });
  $: if (mounted && !tagPreview && !bootstrapped) {
   bootstrapped = true;
@@ -80,8 +92,8 @@
    {/each}
 
    <a href="/tutorial/" class:active={$page.url.pathname==='/tutorial/'}>Tutorial</a><a href="/glossary/" class:active={$page.url.pathname==='/glossary/'}>Glossary</a><a href="/ledger/" class:active={$page.url.pathname.startsWith('/ledger')}><Icon name="graph" size={17}/>Ledger</a>{#if $session.profile.roles.some(role => role === 'admin' || role === 'reviewer')}<a href="/admin/content/" class:active={$page.url.pathname.startsWith('/admin/content/')}>Manage Content</a>{/if}{#if $session.profile.roles.includes('admin')}<a href="/admin/drafts/" class:active={$page.url.pathname.startsWith('/admin/drafts')}>Draft administration</a>{/if}</nav></details><div class="sidebar-note"><span class="small-leaf"><Icon name="leaf" size={23}/></span><p>Big interests.<br/><em>Small, real steps.</em></p><a href="https://regenerateskagit.org/">Out in the community ↗</a></div><div class="account"><span class="avatar">{initials}</span><div><strong>{$session.profile.user?.display_name||'Your account'}</strong><span>Personal workspace</span></div><button class="icon-button" aria-label="Sign out" on:click={logout}><Icon name="logout" size={17}/></button></div>{#if logoutError}<p class="alert">{logoutError}</p>{/if}</aside>
- <div class="app-main"><header class="topbar" class:experiment-topbar={!!experiment}><div class="row topbar-context"><button class="icon-button mobile-toggle" aria-label={mobile?"Hide navigation":"Show navigation"} aria-controls="workspace-sidebar" aria-expanded={mobile} on:click={()=>mobile=!mobile}><Icon name="menu"/></button><button class="icon-button desktop-toggle" aria-label={sidebarCollapsed?"Show navigation":"Hide navigation"} title={sidebarCollapsed?"Show navigation":"Hide navigation"} aria-controls="workspace-sidebar" aria-expanded={!sidebarCollapsed} on:click={()=>sidebarCollapsed=!sidebarCollapsed}><Icon name="menu"/></button>{#if experiment}<h1 class="topbar-experiment-title" title={experiment.title}>{experiment.title}</h1>{:else}<span class="topbar-title">{section}</span>{/if}</div><div class="row topbar-actions">{#if enterPage}<a class="button secondary compact" href="/"><Icon name="home" size={16}/>Home</a>{/if}{#if $session.profile.preview}<span class="preview-badge">Sample workspace</span>{/if}<span class="private-badge"><Icon name="lock" size={13}/> Private by default</span>{#if experiment}<a class="button secondary compact" href={overviewLink($page.url,readOnly)}>{readOnly?(experiment.meta?.workflow_version===2?'Back to editor':'Back to notes'):'Read-only view'}</a>{/if}{#if experiment?.meta?.workflow_version===2}<a class="button secondary compact" href={shareLink($page.url,sharing)}>{sharing?'Back to notes':'Invite or share'}</a>{/if}<a class="button primary compact" href="/enter/#workspace-name"><Icon name="plus" size={16}/>New Workspace</a></div></header>
- <main class="main-content" class:experiment-content={!!experiment}>{#if $workspaceError}<div class="alert" role="alert">{$workspaceError}</div>{/if}<slot/></main><footer class="app-footer"><span>Rooted in curiosity. Connected through learning.</span><span>RAFT · Regenerate Skagit</span></footer></div></div>{#if $toast}<div class="toast" role="status"><Icon name="check" size={17}/>{$toast}</div>{/if}
+ <div class="app-main" data-phase={phase}><header class="topbar" class:experiment-topbar={!!experiment}><div class="row topbar-context"><button class="icon-button mobile-toggle" aria-label={mobile?"Hide navigation":"Show navigation"} aria-controls="workspace-sidebar" aria-expanded={mobile} on:click={()=>mobile=!mobile}><Icon name="menu"/></button><button class="icon-button desktop-toggle" aria-label={sidebarCollapsed?"Show navigation":"Hide navigation"} title={sidebarCollapsed?"Show navigation":"Hide navigation"} aria-controls="workspace-sidebar" aria-expanded={!sidebarCollapsed} on:click={()=>sidebarCollapsed=!sidebarCollapsed}><Icon name="menu"/></button>{#if experiment}<h1 class="topbar-experiment-title" title={experiment.title}>{experiment.title}</h1>{:else}<span class="topbar-title">{section}</span>{/if}</div><div class="row topbar-actions">{#if enterPage}<a class="button secondary compact" href="/"><Icon name="home" size={16}/>Home</a>{/if}{#if $session.profile.preview}<span class="preview-badge">Sample workspace</span>{/if}<span class="private-badge"><Icon name="lock" size={13}/> Private by default</span>{#if experiment}<a class="button secondary compact" href={overviewLink($page.url,readOnly)}>{readOnly?(experiment.meta?.workflow_version===2?'Back to editor':'Back to notes'):'Read-only view'}</a>{/if}{#if experiment?.meta?.workflow_version===2}<a class="button secondary compact" href={shareLink($page.url,sharing)}>{sharing?'Back to notes':'Invite or share'}</a>{/if}<button class="button primary compact" type="button" aria-haspopup="dialog" on:click={() => newWorkspaceDialog.open()}><Icon name="plus" size={16}/>New Workspace</button></div></header>
+ <main class="main-content" class:experiment-content={!!experiment}>{#if $workspaceError}<div class="alert" role="alert">{$workspaceError}</div>{/if}<slot/></main><footer class="app-footer"><span>Rooted in curiosity. Connected through learning.</span><span>RAFT · Regenerate Skagit</span><a class="text-link" href="https://github.com/jschappet/my.regenereateskagit.org/issues/new">Submit an issue on GitHub</a></footer><NewWorkspaceDialog bind:this={newWorkspaceDialog}/></div></div>{#if $toast}<div class="toast" role="status"><Icon name="check" size={17}/>{$toast}</div>{/if}
 {/if}
 {#if !tagPreview && $session.profile?.authenticated}<CreateDialog/>{/if}
 

@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dreaming, Doing, and Mapping · Color sampler</title>
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; background: #f4f5f1; color: #202824; font: 1rem/1.55 system-ui, sans-serif; }
+main { width: min(68rem, 100% - 2rem); margin: auto; padding: clamp(2rem, 6vw, 5rem) 0; }
+h1, h2, h3, p { margin: 0; }
+h1 { font: 500 clamp(2.5rem, 7vw, 4.5rem)/1.04 Georgia, serif; letter-spacing: -.045em; }
+.intro { margin-top: .85rem; max-width: 58ch; color: #46534b; }
+section { margin-top: 2.5rem; }
+h2 { font-size: 1.28rem; }
+.samples { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
+.sample { overflow: hidden; border: 1px solid #d5dbd3; border-radius: .85rem; background: white; }
+.sample header { padding: 1.15rem 1.3rem; background: var(--tint); border-top: .32rem solid var(--accent); }
+.phase { color: var(--accent); font-size: .85rem; font-weight: 750; }
+h3 { font-size: 1.23rem; }
+.content { padding: 1.2rem 1.3rem; }
+.content > p { color: #46534b; }
+.task { display: flex; align-items: center; gap: .65rem; margin: .95rem 0 1.15rem; }
+.task input { width: 1.15rem; height: 1.15rem; margin: 0; accent-color: var(--accent); }
+.actions { display: flex; flex-wrap: wrap; gap: .6rem; }
+button { font: inherit; font-weight: 650; min-height: 44px; border: 1px solid var(--accent); border-radius: .45rem; padding: .48rem .85rem; cursor: pointer; }
+.primary { background: var(--accent); color: var(--button-text, white); }
+.primary:hover { background: var(--hover); }
+.secondary { background: white; color: var(--accent); border-color: currentColor; }
+.secondary:hover { background: var(--tint); }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+.tokens { border-top: 1px solid #e0e5dc; padding: .65rem 1.3rem; display: flex; flex-wrap: wrap; gap: .45rem 1rem; color: #46534b; font-size: .8rem; }
+.token { display: inline-flex; align-items: center; gap: .35rem; }
+.swatch { width: .85rem; height: .85rem; border: 1px solid #767e78; border-radius: .2rem; }
+.custom-form { margin: 1rem 0; }
+.color-controls { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .8rem; margin-bottom: .8rem; }
+.color-controls fieldset { min-width: 0; margin: 0; padding: .6rem .85rem .85rem; border: 1px solid #767e78; border-radius: .65rem; }
+.color-controls legend, .control-row label { font-weight: 650; }
+.control-row { display: grid; grid-template-columns: minmax(0, 1fr) 48px; align-items: end; gap: .45rem; }
+.control-row label { display: grid; gap: .2rem; }
+.control-row input { width: 100%; min-width: 0; height: 44px; padding: .4rem; font: inherit; border: 1px solid #767e78; border-radius: .45rem; background: white; }
+.control-row input[type="color"] { cursor: pointer; padding: .25rem; }
+.custom-form button { --accent: #46534b; }
+.custom-form :focus-visible { --accent: #46534b; }
+#copy-fallback { display: block; width: min(100%, 26rem); margin-top: .6rem; font: inherit; }
+#copy-fallback[hidden] { display: none; }
+#contrast { color: #46534b; margin: .8rem 0; }
+@media (max-width: 850px) { .samples, .color-controls { grid-template-columns: 1fr; } }
+</style>
+<main>
+<h1>Dreaming, Doing, and Mapping</h1>
+<p class="intro">Preview the colors for each phase and copy the hex codes when you’re ready to share them.</p>
+<section aria-labelledby="custom-heading">
+  <h2 id="custom-heading">Try your own colors</h2>
+  <p id="hex-help">Type a six-digit hex code or use the color picker for each phase.</p>
+  <form class="custom-form" id="custom-form" aria-describedby="hex-help">
+    <div class="color-controls" id="color-controls"></div>
+    <div class="actions">
+      <button class="primary" id="copy-colors" type="button">Copy colors</button>
+      <button class="secondary" type="reset">Reset colors</button>
+    </div>
+    <p id="copy-status" role="status"></p>
+    <textarea id="copy-fallback" aria-label="Colors to copy" rows="3" readonly hidden></textarea>
+  </form>
+  <p id="contrast" role="status"></p>
+  <div class="samples" id="custom-preview"></div>
+</section>
+<noscript>Enable JavaScript to render the palette samples.</noscript>
+</main>
+<script>
+const defaults = {
+  dreaming: '#0d83ae',
+  doing: '#dd5a54',
+  mapping: '#6a804f'
+};
+
+const phases = {
+  dreaming: ['Dreaming', 'Prepare the garden', 'Build out the steps in your Idea Tree.', 'Clear the south bed', 'Add Baby', 'Edit Enter'],
+  doing: ['Doing', 'Prepare the garden', 'Choose what to include in this Work Set.', 'Clear the south bed', 'Commit', 'Edit Idea Tree'],
+  mapping: ['Mapping', 'Skagit watershed', 'See the map we have built together.', 'Show experiment sites', 'View Map', 'Reset View']
+};
+
+function sample(key, colors) {
+  const [phase, title, description, option, primary, secondary] = phases[key];
+  const [accent, tint, hover, buttonText = "#ffffff"] = colors;
+  return `<article class="sample" style="--accent:${accent};--tint:${tint};--hover:${hover};--button-text:${buttonText}">
+    <header><p class="phase">${phase}</p><h3>${title}</h3></header>
+    <div class="content">
+      <p>${description}</p>
+      <label class="task"><input type="checkbox" ${key !== 'dreaming' ? 'checked' : ''}> ${option}</label>
+      <div class="actions">
+        <button type="button" class="primary">${primary}</button>
+        <button type="button" class="secondary">${secondary}</button>
+      </div>
+    </div>
+    <div class="tokens">
+      <span class="token"><span class="swatch" style="background:var(--accent)" aria-hidden="true"></span> Accent <code>${accent}</code></span>
+      <span class="token"><span class="swatch" style="background:var(--tint)" aria-hidden="true"></span> Surface <code>${tint}</code></span>
+    </div>
+  </article>`;
+}
+
+function channels(hex) {
+  return hex.slice(1).match(/../g).map(value => parseInt(value, 16));
+}
+
+function mix(hex, target, amount) {
+  return '#' + channels(hex).map(value =>
+    Math.round(value + (target - value) * amount).toString(16).padStart(2, '0')
+  ).join('');
+}
+
+function luminance(hex) {
+  const linear = channels(hex).map(value => {
+    const srgb = value / 255;
+    return srgb <= .04045 ? srgb / 12.92 : ((srgb + .055) / 1.055) ** 2.4;
+  });
+  return .2126 * linear[0] + .7152 * linear[1] + .0722 * linear[2];
+}
+
+function contrast(a, b) {
+  const first = luminance(a);
+  const second = luminance(b);
+  return (Math.max(first, second) + .05) / (Math.min(first, second) + .05);
+}
+
+const customForm = document.querySelector('#custom-form');
+const customPreview = document.querySelector('#custom-preview');
+const contrastStatus = document.querySelector('#contrast');
+
+const copyButton = document.querySelector('#copy-colors');
+const copyStatus = document.querySelector('#copy-status');
+const copyFallback = document.querySelector('#copy-fallback');
+const phaseEntries = Object.entries(phases);
+
+document.querySelector('#color-controls').innerHTML = phaseEntries.map(([key, [phase]]) =>
+  `<fieldset><legend>${phase}</legend>
+    <div class="control-row">
+      <label>Hex code <input name="${key}" value="${defaults[key]}" maxlength="7"
+        pattern="#?[0-9a-fA-F]{6}" required spellcheck="false"></label>
+      <input type="color" name="${key}-picker" value="${defaults[key]}" aria-label="${phase} color picker">
+    </div>
+  </fieldset>`
+).join('');
+
+function hexValue(input) {
+  return '#' + input.value.replace(/^#/, '').toLowerCase();
+}
+
+function renderCustom() {
+  const samples = [];
+  const results = [];
+  const invalid = [];
+  copyStatus.textContent = '';
+  copyFallback.hidden = true;
+  for (const [key, [phase]] of phaseEntries) {
+    const input = customForm.elements.namedItem(key);
+    if (!input.validity.valid) {
+      invalid.push(phase);
+      continue;
+    }
+
+    const accent = hexValue(input);
+    customForm.elements.namedItem(key + '-picker').value = accent;
+    const tint = mix(accent, 255, .91);
+    const buttonText = contrast(accent, '#ffffff') >= contrast(accent, '#000000') ? '#ffffff' : '#000000';
+    const hover = buttonText === '#ffffff' ? mix(accent, 0, .16) : mix(accent, 255, .16);
+    samples.push(sample(key, [accent, tint, hover, buttonText]));
+    const minimum = Math.min(
+      contrast(accent, buttonText), contrast(hover, buttonText), contrast(accent, tint),
+      contrast(accent, '#ffffff')
+    );
+    results.push(phase + ' ' + minimum.toFixed(2) + ':1' + (minimum < 4.5 ? ' (low contrast)' : ''));
+  }
+  copyButton.disabled = invalid.length > 0;
+  if (invalid.length) {
+    contrastStatus.textContent = 'Enter six hex digits for ' + invalid.join(', ') + '. Showing the last valid preview.';
+    return;
+  }
+  customPreview.innerHTML = samples.join('');
+  contrastStatus.textContent = 'Lowest text contrast by phase (target 4.5:1). ' + results.join(' · ');
+}
+
+copyButton.addEventListener('click', async () => {
+  const choices = phaseEntries.map(([key, [phase]]) =>
+    phase + ': ' + hexValue(customForm.elements.namedItem(key))
+  ).join('\n');
+  try {
+    await navigator.clipboard.writeText(choices);
+    copyStatus.textContent = 'Colors copied.';
+  } catch {
+    copyFallback.value = choices;
+    copyFallback.hidden = false;
+    copyFallback.focus();
+    copyFallback.select();
+    copyStatus.textContent = 'Copy the selected colors.';
+  }
+});
+
+customForm.addEventListener('input', event => {
+  const picker = event.target;
+  if (picker.type === 'color') {
+    customForm.elements.namedItem(picker.name.replace(/-picker$/, '')).value = picker.value;
+  }
+  renderCustom();
+});
+customForm.addEventListener('submit', event => event.preventDefault());
+customForm.addEventListener('reset', () => setTimeout(renderCustom, 0));
+renderCustom();
+</script>
+</html>

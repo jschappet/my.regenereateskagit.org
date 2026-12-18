@@ -38,7 +38,7 @@
    progress = 'Loading your latest saved work…';
    const latest = await api.call<{ drafts: Draft[] }>('content_list', { mine: true });
    const latestParent = latest?.drafts.find(doc => doc.revision.document_id === id && doc.doc_type === 'enter_workspace');
-   if (!latest || !latestParent) throw new Error('This Enter Workspace is no longer available.');
+   if (!latest || !latestParent) throw new Error('This Idea Tree is no longer available.');
    const result = await buildEnterArchive({
     parent: latestParent, documents: latest.drafts, client: api, history,
     origin: location.origin, onProgress: (text: string) => { progress = text; }
@@ -52,7 +52,7 @@
    setTimeout(() => URL.revokeObjectURL(url), 60000);
    complete = true;
    warnings = result.warnings;
-   notify('Your Enter Workspace folder is ready.');
+   notify('Your Idea Tree folder is ready.');
   } catch (cause) {
    error = message(cause);
   } finally {
@@ -65,12 +65,12 @@
 <div class="page-heading"><h1>Take it with you.</h1></div>
 <div class="export-layout">
  <section class="panel export-options">
-  <h2>Download an Enter Workspace</h2>
+  <h2>Download an Idea Tree</h2>
   <p>Take your Enter tree, work sets, stories, and private task notes as Markdown, along with saved locations, work records, and local attachments.</p>
   {#if $loadingDocuments && !workspaces.length}
-   <p role="status">Loading Enter Workspaces…</p>
+   <p role="status">Loading Idea Trees…</p>
   {:else if !workspaces.length}
-   <p>No Enter Workspaces are available to download. <a class="text-link" href="/enter/">Open Enter Workspaces</a></p>
+   <p>No Idea Trees are available to download. <a class="text-link" href="/enter/">Open Idea Trees</a></p>
   {/if}
   <label for="export-workspace">Choose a workspace
    <select id="export-workspace" bind:value={selected} disabled={busy || !workspaces.length}>

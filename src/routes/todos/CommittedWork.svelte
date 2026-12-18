@@ -40,7 +40,7 @@
  {#if loading && !workSets.length}
   <p role="status">Loading committed work…</p>
  {:else if !workSets.length && !unavailable}
-  <p class="panel">No open committed work in your <a class="text-link" href="/enter/">Enter Workspaces</a>.</p>
+  <p class="panel">No open committed work in your <a class="text-link" href="/enter/">Idea Trees</a>.</p>
  {/if}
  {#if unavailable}
   <p class="alert" role="alert">Couldn’t load committed work from {unavailable} {unavailable === 1 ? 'workspace' : 'workspaces'}.</p>
