@@ -101,3 +101,17 @@ test('located Enter stories appear with private draft links and address-only sto
  assert.equal(place.experiments[1].href,'/enter/story/?workspace=a&commit=written');
  assert.deepEqual(draftStoryLocations([workspace],undefined),[]);
 });
+
+test('reviewed stories at one location are separated by ownership and own stories retain their draft link',async()=>{
+ const {communityMapPlaces}=await import('../src/lib/experiment-map.mjs');
+ const publicationKey='raft-story-enter-workspace-workset';
+ const ownStory={publicationKey,entry:{href:'/enter/story/?workspace=workspace&commit=workset'}};
+ const [mine,others]=communityMapPlaces([
+  {id:'mine',title:'My story',is_mine:true,story_key:publicationKey,...point},
+  {id:'others',title:'Community story',is_mine:false,...point}
+ ],[ownStory]);
+ assert.equal(mine.community,false);
+ assert.equal(mine.experiments[0].href,ownStory.entry.href);
+ assert.equal(others.community,true);
+ assert.notEqual(mine.key,others.key);
+});

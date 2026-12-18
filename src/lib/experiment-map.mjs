@@ -53,19 +53,21 @@ export function experimentMapPlaces(experiments,documents,stories=[]){
  return [...places.values()];
 }
 
-export function communityMapPlaces(records){
+export function communityMapPlaces(records, ownStories=[]){
+ const draftsByKey=new Map(ownStories.map(story=>[story.publicationKey,story.entry]));
  const places=new Map();
  for(const record of records.filter(validPoint)){
-  const {id,title,latitude,longitude,viewer_id,location_precision}=record;
+  const {id,title,latitude,longitude,viewer_id,location_precision,is_mine,story_key}=record;
+  const mine=is_mine===true;
   const coordinateKey=longitude+','+latitude;
   const approximate=location_precision==='area';
-  const key='community:'+coordinateKey+(approximate?':area':'');
-  if(!places.has(key))places.set(key,{key,coordinateKey,community:true,approximate,coordinates:[longitude,latitude],experiments:[]});
+  const key=(mine?'mine:':'community:')+coordinateKey+(approximate?':area':'');
+  if(!places.has(key))places.set(key,{key,coordinateKey,community:!mine,approximate,coordinates:[longitude,latitude],experiments:[]});
   const place=places.get(key);
   if(!place.experiments.some(experiment=>experiment.id===id)){
-   place.experiments.push({id,title,location:'',href:viewer_id
+   place.experiments.push({id,title,location:'',href:(story_key&&draftsByKey.get(story_key)?.href) || (viewer_id
     ? '/view/?id='+encodeURIComponent(viewer_id)
-    : 'https://regenerateskagit.org/experiments/map/'});
+    : 'https://regenerateskagit.org/experiments/map/')});
   }
  }
  return [...places.values()];
@@ -90,6 +92,7 @@ export function draftStoryLocations(documents,ownerId){
    const point=location.kind==='map'?location:location.mapPoint;
    return [{
     point,
+    publicationKey:mapKey('enter-'+workspace+'-'+commit.id),
     entry:{id:'draft:'+workspace+':'+commit.id,title,location:locationLabel(location),href,storyDraft:true}
    }];
   });

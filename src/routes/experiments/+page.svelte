@@ -5,7 +5,6 @@
  import {experimentDocuments} from '$lib/journey.mjs';
  import CollaboratingExperiments from '$lib/CollaboratingExperiments.svelte';
  import ExperimentMap from '$lib/ExperimentMap.svelte';
- import ExperimentCard from '$lib/ExperimentCard.svelte';
  import ExperimentWorkflow from '$lib/ExperimentWorkflow.svelte';
  import ReadOnlyExperiment from '$lib/ReadOnlyExperiment.svelte';
  import ReadOnlyDraft from '$lib/ReadOnlyDraft.svelte';
@@ -32,14 +31,6 @@
 
 {#if !id}
  <ExperimentMap {experiments}/>
- <div class="page-heading"><h1>Your experiments</h1></div>
- <div class="experiment-grid">
-  {#each experiments as experiment,index (experiment.revision.document_id)}
-   <ExperimentCard {experiment} {index}/>
-  {:else}
-   <button class="button primary" on:click={()=>openCreate()}>Start an experiment</button>
-  {/each}
- </div>
  <CollaboratingExperiments/>
 {:else if $loadingDocuments&&!parent}
  <div class="loading-panel">Opening your experiment…</div>
