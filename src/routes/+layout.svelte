@@ -8,8 +8,8 @@
  let mobile=false,sidebarCollapsed=false,logoutError='';
  let mounted = false, bootstrapped = false;
  const mainNavigation = [
-  {path:'/todos/', label:'Todo list', icon:'check'},
   {path:'/enter/', label:'Idea Trees', icon:'library'},
+  {path:'/todos/', label:'Todo list', icon:'check'},
   {path:'/experiments/', label:'Map', icon:'target'},
   {path:'/exports/', label:'Take your work', icon:'download'}
  ];
