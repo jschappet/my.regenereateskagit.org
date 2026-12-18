@@ -1,6 +1,7 @@
 <script lang="ts">
  import { page } from '$app/stores';
- import { api, message } from '$lib/workspace';
+ import { message } from '$lib/workspace';
+ import { photoTypes, uploadEnterPhoto } from '../photo-upload';
  import { displayPhotoUrl } from '../photo-url';
 
  export let label: string;
@@ -18,19 +19,10 @@
   if (!file) return;
   input.value = '';
   error = '';
-  if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 5 * 1024 * 1024) {
-   error = 'Choose a JPG, PNG, or WebP photo up to 5 MB.';
-   return;
-  }
-
   uploading = true;
   onUploadChange(true);
   try {
-   const form = new FormData();
-   form.append('file', file);
-   const result = await api.call<{url: string}>('upload', {}, form);
-   if (!result?.url) throw new Error('The photo could not be uploaded.');
-   url = result.url;
+   url = await uploadEnterPhoto(file);
   } catch (cause) {
    error = message(cause);
   } finally {
@@ -42,7 +34,7 @@
 
 <div class="photo">
  <label>{label}
-  <input type="file" accept="image/jpeg,image/png,image/webp" on:change={upload} disabled={disabled || uploading} />
+  <input type="file" accept={photoTypes.join(',')} on:change={upload} disabled={disabled || uploading} />
  </label>
  {#if uploading}<p class="fine" role="status">Uploading photo…</p>{/if}
  {#if error}<p class="alert" role="alert">{error}</p>{/if}

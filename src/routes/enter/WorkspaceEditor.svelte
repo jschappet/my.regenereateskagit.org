@@ -1,5 +1,7 @@
 <script lang="ts">
  import { tick } from 'svelte';
+ import { beforeNavigate } from '$app/navigation';
+ import IdeaTreePhotos from './IdeaTreePhotos.svelte';
  import EnterNotesPreview from './EnterNotesPreview.svelte';
  import { useAutosave } from './autosave';
  import EnterLocationWidget from '$lib/EnterLocationWidget.svelte';
@@ -12,7 +14,7 @@
  import { ApiError, message } from '$lib/workspace';
  import { storyUrl, taskUrl } from './task/tasks';
  import type { Entry } from './sample-tree';
- import { getVisibleEntries, hasStoryDraft, reconcileCompletion, saveWorkspace, workSetName, type WorkspaceTree } from './workspaces';
+ import { getVisibleEntries, hasStoryDraft, ideaTreePhotos, reconcileCompletion, saveWorkspace, workSetName, type WorkspaceTree } from './workspaces';
 
  export let draft: Draft;
  export let initialTree: WorkspaceTree;
@@ -20,6 +22,9 @@
  const workspaceId = draft.revision.document_id;
  let entries = initialTree.entries;
  let trashedIds = initialTree.trashedIds;
+ let photos = ideaTreePhotos(draft);
+ let uploadingPhotos = false;
+ let photoDialog: IdeaTreePhotos;
  let savedSnapshot = JSON.stringify(initialTree);
  let saving = false;
  let activeId = getVisibleEntries(entries, new Set(trashedIds))[0]?.id ?? 0;
@@ -53,10 +58,11 @@
  $: canCompleteEdit = editIndex >= 0 && canComplete(visibleEntries, entries[editIndex].id);
  $: destinations = moveDestinations(visibleEntries, activeId);
 
- $: snapshot = JSON.stringify({ ...initialTree, entries, trashedIds });
+ $: snapshot = JSON.stringify({ ...initialTree, entries, trashedIds, ...(photos.length || initialTree.photos !== undefined ? { photos } : {}) });
  $: dirty = snapshot !== savedSnapshot;
  const autosave = useAutosave(() => snapshot !== savedSnapshot, save);
  $: autosave.schedule(dirty, !!storageError);
+ beforeNavigate(navigation => { if (uploadingPhotos) navigation.cancel(); });
 
  function taskLink(id: number) {
   return taskUrl(workspaceId, id);
@@ -149,7 +155,7 @@
  let navigating = false;
 
  async function leaveWorkspace(destination: string) {
-  if (navigating) return;
+  if (navigating || uploadingPhotos) return;
   navigating = true;
   try {
    if (await autosave.flush()) window.location.assign(destination);
@@ -188,11 +194,14 @@
   <div class="workspace-actions">
    <p class="fine" role="status">{saving ? 'Saving…' : storageError ? 'Changes could not be saved' : dirty ? 'Saving soon…' : 'Saved'}</p>
    <div class="workspace-buttons">
-    <button type="button" class="button primary" disabled={navigating || !canStartDo} on:click={() => startDo(activeId)}>DO</button>
-    <button type="button" class="button" disabled={navigating} on:click={() => leaveWorkspace('/enter/')}>Close</button>
+    <button type="button" class="button compact" aria-haspopup="dialog" disabled={navigating} on:click={() => photoDialog.open()}>{photos.length ? 'Photos' : 'Add photos'}</button>
+    <button type="button" class="button primary" disabled={navigating || uploadingPhotos || !canStartDo} on:click={() => startDo(activeId)}>DO</button>
+    <button type="button" class="button" disabled={navigating || uploadingPhotos} on:click={() => leaveWorkspace('/enter/')}>Close</button>
    </div>
   </div>
  </header>
+
+ <IdeaTreePhotos bind:this={photoDialog} bind:photos bind:uploading={uploadingPhotos} disabled={navigating} />
 
  <div class="panel inline-tree" hidden={!visibleEntries.length}>
   <EnterTree entries={visibleEntries} {activeId} {taskLink} {openEditor} select={selectEntry}>

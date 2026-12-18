@@ -41,6 +41,7 @@ export type WorkspaceTree = {
  version: 1;
  entries: Entry[];
  trashedIds: number[];
+ photos?: string[];
  commits?: WorkCommit[];
  workSetStatuses?: true;
 };
@@ -80,6 +81,15 @@ export function readWorkspaceTree(draft: Draft): WorkspaceTree {
  }
  const entries = normalizeStatuses(tree.entries, tree.commits, !tree.workSetStatuses);
  return { ...tree, workSetStatuses: true, entries: reconcileCompletion(entries, tree.trashedIds, undefined, tree.commits) };
+}
+
+export function ideaTreePhotos(draft: Draft): string[] {
+ try {
+  const photos: unknown = JSON.parse(draft.details ?? '{}')?.photos;
+  return Array.isArray(photos) ? photos.filter((value): value is string => typeof value === 'string' && !!value.trim()) : [];
+ } catch {
+  return [];
+ }
 }
 
 export function initialCommitResult(entryId: number): CommitResult {

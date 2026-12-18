@@ -36,7 +36,8 @@
 
 </script>
 
-<section aria-label="Committed work">
+<section aria-labelledby="todo-heading">
+ <h1 id="todo-heading">Todo List</h1>
  {#if loading && !workSets.length}
   <p role="status">Loading committed work…</p>
  {:else if !workSets.length && !unavailable}
@@ -45,23 +46,29 @@
  {#if unavailable}
   <p class="alert" role="alert">Couldn’t load committed work from {unavailable} {unavailable === 1 ? 'workspace' : 'workspaces'}.</p>
  {/if}
+ <div class="todo-cards">
   {#each workSets as { draft, entry, commit } (`${draft.revision.document_id}:${commit.id}`)}
    {@const estimate = commit.timing?.estimatedMinutes}
    {@const dueDate = commit.timing?.endDate}
-   <article class="work-group work-set">
-    <h3><a class="text-link" href={taskUrl(draft.revision.document_id, entry.id)}>{workSetName(commit, entry.interest)}</a></h3>
+   <a class="panel work-set" href={taskUrl(draft.revision.document_id, entry.id)}>
+    <h2>{workSetName(commit, entry.interest)}</h2>
+    <p class="workspace-name">{draft.title}</p>
     <div class="row wrap">
      <span>Estimated effort · {estimate == null ? 'Unspecified' : formatEffort(estimate)}</span>
      <span>Due · {#if dueDate}<time datetime={dueDate}>{dateLabel(dueDate)}</time>{:else}No date{/if}</span>
     </div>
-   </article>
+   </a>
   {/each}
+ </div>
 </section>
 
 <style>
  section { margin-block: 1rem; }
- .work-group { border: 1px solid var(--line); border-radius: .75rem; margin-block: 1rem; }
- .work-set { padding: .85rem 1rem; background: #f4f6ef; }
- .work-set h3 { margin: 0 0 .4rem; overflow-wrap: anywhere; }
- .work-set h3 .text-link { font-size: 1.25rem; }
+ h1 { margin: 0 0 1rem; }
+ .todo-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr)); gap: 1rem; }
+ .work-set { display: flex; flex-direction: column; padding: 1.15rem; border-top: 3px solid var(--phase-accent); overflow-wrap: anywhere; }
+ .work-set:hover { background: var(--phase-surface); }
+ .work-set h2 { margin: 0; font-size: 1.35rem; }
+ .workspace-name { margin: .35rem 0 .8rem; }
+ .work-set .row { margin-top: auto; gap: .35rem .8rem; font-size: .85rem; }
 </style>
