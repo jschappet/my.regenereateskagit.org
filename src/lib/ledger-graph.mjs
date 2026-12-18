@@ -13,8 +13,10 @@ export function experimentConnections(graph,focus=''){
  ]));
  const experiments=[...nodes.values()].filter(node=>node.node_type==='experiment');
  const ideas=[...nodes.values()].filter(node=>node.node_type==='idea');
+ const ideaTrees=[...nodes.values()].filter(node=>node.node_type==='enter_workspace');
+ const workSets=[...nodes.values()].filter(node=>node.node_type==='work_set');
  const experimentIds=new Set(experiments.map(node=>node.id));
- const startingIds=new Set([...experimentIds,...ideas.map(node=>node.id)]);
+ const startingIds=new Set([...experiments,...ideas,...ideaTrees,...workSets].map(node=>node.id));
  const links=graph.edges.map(edge=>({source:edge.from,target:edge.to,relation:edge.relation}));
  for(const {source,relation,target} of graph.references){
   if(!experimentIds.has(source)||!target.document_id||!target.invitation_id)continue;
@@ -64,7 +66,7 @@ export function experimentConnections(graph,focus=''){
   ids.add(link.source);
   ids.add(link.target);
  }
- return {experiments,ideas,nodes:[...nodes.values()].filter(node=>ids.has(node.id)),links:visibleLinks};
+ return {experiments,ideas,ideaTrees,workSets,nodes:[...nodes.values()].filter(node=>ids.has(node.id)),links:visibleLinks};
 }
 
 export function feedbackLabel(count){
@@ -76,7 +78,7 @@ export function renderConnections(element,sourceNodes,sourceLinks){
  const width=1000,height=580;
  svg.attr('viewBox',`0 0 ${width} ${height}`);
  const nodes=sourceNodes.map(n=>({...n})),links=sourceLinks.map(l=>({...l}));
- svg.append('title').text('Experiments and their linked documents');
+ svg.append('title').text('Workspace connections');
  const titles=new Map(nodes.map(node=>[node.id,node.title]));
  svg.append('defs').append('marker').attr('id','ledger-connection-arrow').attr('viewBox','0 -5 10 10').attr('refX',24).attr('refY',0).attr('markerWidth',6).attr('markerHeight',6).attr('orient','auto').append('path').attr('d','M0,-5L10,0L0,5').attr('fill','#8a9d7c');
  const group=svg.append('g');
@@ -87,7 +89,9 @@ export function renderConnections(element,sourceNodes,sourceLinks){
  const simulation=d3.forceSimulation(nodes).force('link',d3.forceLink(links).id(d=>d.id).distance(170)).force('charge',d3.forceManyBody().strength(-650)).force('center',d3.forceCenter(width/2,height/2)).force('collision',d3.forceCollide(65));
  const node=group.append('g').selectAll('g').data(nodes).join('g').call(d3.drag().on('start',(event,d)=>{if(!event.active)simulation.alphaTarget(0.3).restart();d.fx=d.x;d.fy=d.y;}).on('drag',(event,d)=>{d.fx=event.x;d.fy=event.y;}).on('end',(event,d)=>{if(!event.active)simulation.alphaTarget(0);d.fx=null;d.fy=null;}));
  node.append('circle').attr('r',d=>d.node_type==='experiment'?17:11)
-  .attr('fill',d=>d.node_type==='experiment'?'#dce6cf':'#eaddbb').attr('stroke','#8b9d7c');
+  .attr('fill',d=>({
+   experiment:'#dce6cf',enter_workspace:'#0d83ae',work_set:'#dd5a54'
+  }[d.node_type]??'#eaddbb')).attr('stroke','#8b9d7c');
  node.append('text').attr('text-anchor','middle').attr('dy',34).attr('fill','#53644c').attr('font-size',15)
   .text(d=>d.title.length>30?d.title.slice(0,29)+'…':d.title);
  node.filter(d=>d.feedbackCount!==undefined).append('text')

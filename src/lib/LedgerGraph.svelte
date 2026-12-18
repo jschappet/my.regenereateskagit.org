@@ -8,4 +8,4 @@
  $: if(svg)draw(nodes,links);
  onDestroy(()=>cleanup());
 </script>
-<svg bind:this={svg} class="ledger-graph" role="img" aria-label={feedbackDescription?'Experiment connections. '+feedbackDescription+'.':'Experiment connections'}></svg>
+<svg bind:this={svg} class="ledger-graph" role="img" aria-label={feedbackDescription?'Ledger connections. '+feedbackDescription+'.':'Ledger connections'}></svg>

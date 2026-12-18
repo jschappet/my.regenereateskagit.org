@@ -84,3 +84,20 @@ test('an idea shows three levels of downstream experiments across branches',()=>
   ['first','idea'],['second','first'],['third','second'],['branch','first'],['first','second'],
  ]);
 });
+
+test('Idea Trees and Work Sets appear in the graph and can be focused independently',()=>{
+ const tree={id:'workspace',revision_id:'revision',title:'Garden',node_type:'enter_workspace'};
+ const workSet={id:'work-set:workspace:garden',revision_id:'revision',title:'Prepare the beds',node_type:'work_set'};
+ const isolated={...tree,id:'empty-workspace',title:'An Idea Tree without Work Sets'};
+ const source={
+  nodes:[tree,workSet,isolated],
+  edges:[{from:workSet.id,to:tree.id,relation:'part_of'}],
+  references:[]
+ };
+ const result=experimentConnections(source);
+ assert.deepEqual(result.ideaTrees,[tree,isolated]);
+ assert.deepEqual(result.workSets,[workSet]);
+ assert.deepEqual(result.nodes,[tree,workSet,isolated]);
+ assert.deepEqual(experimentConnections(source,workSet.id).nodes,[tree,workSet]);
+ assert.deepEqual(experimentConnections(source,isolated.id).nodes,[isolated]);
+});
