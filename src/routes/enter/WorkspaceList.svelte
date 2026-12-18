@@ -2,10 +2,12 @@
  import { onMount } from 'svelte';
  import type { Draft } from '$lib/types';
  import { message } from '$lib/workspace';
+ import NewWorkspaceDialog from './NewWorkspaceDialog.svelte';
  import { currentWorkSets } from './entry-status';
  import { storyUrl, taskUrl } from './task/tasks';
  import { getVisibleEntries, hasStoryDraft, listWorkspaces, readWorkspaceTree, workSetName, workspaceUrl } from './workspaces';
 
+ let newWorkspaceDialog: NewWorkspaceDialog;
  let workspaces: Draft[] = [];
  let loading = true;
  let listError = '';
@@ -62,6 +64,9 @@
 
 <div class="enter-shell">
  <h1 class="page-heading">Idea Trees</h1>
+ <div class="workspace-actions">
+  <button type="button" class="button primary" aria-haspopup="dialog" on:click={() => newWorkspaceDialog.open()}>New Workspace</button>
+ </div>
 
  {#if !loading && !listError}
   <section class="panel active-work-sets" aria-labelledby="active-work-sets-heading">
@@ -106,6 +111,7 @@
    <p>No Idea Trees yet.</p>
   {/if}
  </section>
+ <NewWorkspaceDialog bind:this={newWorkspaceDialog} />
 </div>
 
 <style>
@@ -119,6 +125,7 @@
   clip-path: inset(50%);
   white-space: nowrap;
  }
+ .workspace-actions { display: flex; justify-content: flex-end; margin-bottom: 1rem; }
  .active-work-sets h2 { margin: 0; }
  .active-work-sets ul { margin: 0; }
  .active-work-sets li:last-child { border-bottom: 0; }
