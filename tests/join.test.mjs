@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {parse} from 'svelte/compiler';
 
-test('both Join links keep visitors on the member site', {todo: 'Issue #31 — local registration'}, async () => {
+test('both Join links keep visitors on the member site', async () => {
   const source = await readFile(new URL('../src/lib/SignIn.svelte', import.meta.url), 'utf8');
   const {instance, fragment} = parse(source, {modern: true});
   const constants = new Map();
@@ -27,6 +27,6 @@ test('both Join links keep visitors on the member site', {todo: 'Issue #31 — l
   const site = 'https://my.regenerateskagit.org';
   for (const link of links) {
     assert.ok(link);
-    assert.equal(new URL(link, site).origin, site);
+    assert.equal(new URL(link, site).href, site + '/join/');
   }
 });

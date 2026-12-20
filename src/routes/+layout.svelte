@@ -67,7 +67,7 @@
  $: initials=($session.profile?.user?.display_name||'You').split(' ').map(n=>n[0]).slice(0,2).join('');
 </script>
 <svelte:head><title>My workspace · Regenerate Skagit</title><meta name="description" content="A private place to follow your interests, try small experiments, and keep what you learn."/></svelte:head>
-{#if tagPreview}<slot/>{:else if ['/invitations','/shares','/view','/forgot-password','/reset-password'].some(path=>$page.url.pathname.startsWith(path))}<slot/>{:else if guidePage&&!$session.profile?.authenticated}
+{#if tagPreview}<slot/>{:else if ['/join/','/invitations','/shares','/view','/forgot-password','/reset-password'].some(path=>$page.url.pathname.startsWith(path))}<slot/>{:else if guidePage&&!$session.profile?.authenticated}
  <main>
   <nav class="row wrap guide-nav" aria-label="Raft guides">
    <a class="text-link" href="/">Workspace</a>
