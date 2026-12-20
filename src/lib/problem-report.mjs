@@ -1,3 +1,30 @@
+export const supportEmail = 'skagit@regeneratecascadia.org';
+
+export function canSubmitIssue(profile, publicPage) {
+ return !publicPage && profile?.authenticated === true && !profile.preview;
+}
+
+export function publicReportEmail(href) {
+ return 'mailto:' + supportEmail + '?subject=Website%20issue&body=' + encodeURIComponent('Page: ' + reportPage(href) + '\n\nWhat happened?\n');
+}
+
+export async function screenshotData(blob) {
+ const bitmap = await createImageBitmap(blob);
+ try {
+  const scale = Math.min(1, 2048 / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+  canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+  const context = canvas.getContext('2d');
+  context.fillStyle = 'white';
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  const data = canvas.toDataURL('image/jpeg', 0.85).split(',')[1];
+  if (!data || data.length > 2796200) throw new Error('Image too large');
+  return data;
+ } finally { bitmap.close(); }
+}
+
 export function reportPage(href) {
  const {origin, pathname} = new URL(href);
  return origin + pathname;
@@ -11,13 +38,10 @@ export function problemReport(page, summary, steps, expected) {
   steps.trim() && 'Steps to reproduce\n' + steps.trim(),
   expected.trim() && 'Expected result\n' + expected.trim()
  ].filter(Boolean).join('\n\n');
- const github = new URL('https://github.com/jschappet/my.regenereateskagit.org/issues/new');
- github.searchParams.set('title', title);
- github.searchParams.set('body', body);
  return {
   body,
-  github: github.href,
-  email: 'mailto:?subject=' + encodeURIComponent(title) + '&body=' + encodeURIComponent(body)
+  payload: {page:new URL(page).pathname, summary:title, steps:steps.trim(), expected:expected.trim()},
+  email: 'mailto:' + supportEmail + '?subject=' + encodeURIComponent(title) + '&body=' + encodeURIComponent(body)
  };
 }
 

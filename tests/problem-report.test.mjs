@@ -1,14 +1,13 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {capturePage, problemReport} from '../src/lib/problem-report.mjs';
+import {canSubmitIssue, capturePage, problemReport, publicReportEmail} from '../src/lib/problem-report.mjs';
 
 test('GitHub and email drafts include the page and keep credentials and document IDs out', () => {
  const report = problemReport('https://my.regenerateskagit.org/enter/task/?workspace=secret&enter=3#token',
   ' Photo & notes + story ', 'Open task\nChoose a photo', 'Save the photo');
- const issue = new URL(report.github);
- assert.equal(issue.pathname, '/jschappet/my.regenereateskagit.org/issues/new');
- assert.equal(issue.searchParams.get('title'), 'Photo & notes + story');
- assert.equal(issue.searchParams.get('body'), report.body);
+ assert.deepEqual(report.payload, {page:'/enter/task/', summary:'Photo & notes + story', steps:'Open task\nChoose a photo', expected:'Save the photo'});
+ assert.equal(new URL(report.email).pathname,'skagit@regeneratecascadia.org');
+ assert.equal('github' in report, false);
  assert.equal(new URL(report.email).searchParams.get('body'), report.body);
  assert.match(report.body, /Page: https:\/\/my.regenerateskagit.org\/enter\/task\//);
  assert.match(report.body, /Open task\nChoose a photo/);
@@ -37,3 +36,19 @@ for (const failure of [false, true]) {
   assert.equal(video.srcObject, null);
  });
 }
+
+test('public reports are addressed to support without query strings or fragments', () => {
+ const link = new URL(publicReportEmail('https://my.regenerateskagit.org/join/?invitation=secret#private'));
+ assert.equal(link.protocol, 'mailto:');
+ assert.equal(link.pathname, 'skagit@regeneratecascadia.org');
+ assert.match(link.searchParams.get('body'), /\/join\//);
+ assert.doesNotMatch(link.href,/invitation|secret|private/);
+});
+
+test('only signed-in members on workspace pages see direct submission', () => {
+ assert.equal(canSubmitIssue(null,false),false);
+ assert.equal(canSubmitIssue({authenticated:false},false),false);
+ assert.equal(canSubmitIssue({authenticated:true,preview:true},false),false);
+ assert.equal(canSubmitIssue({authenticated:true},true),false);
+ assert.equal(canSubmitIssue({authenticated:true},false),true);
+});
