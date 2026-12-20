@@ -4,7 +4,7 @@
  import {capturePage, problemReport, reportPage, screenshotData} from './problem-report.mjs';
 
  let sending = false, consent = false;
- let created: {number:number; url:string} | null = null;
+ let submitted = false;
  let dialog: HTMLDialogElement;
  let page = '', summary = '', steps = '', expected = '', status = '';
  let image: Blob | undefined, preview = '';
@@ -26,13 +26,13 @@
  }
  function clear() {
   setImage();
-  created = null;
+  submitted = false;
   summary = steps = expected = '';
  }
  onDestroy(() => { disposed = true; setImage(); });
 
  async function submit() {
-  if (sending || created || !consent || !summary.trim()) return;
+  if (sending || submitted || !consent || !summary.trim()) return;
   sending = true;
   status = '';
   try {
@@ -41,17 +41,18 @@
     try { screenshot = await screenshotData(image); }
     catch { status = 'Choose a smaller screenshot or remove it, then try again.'; return; }
    }
-   created = await api.call<{number:number; url:string}>('member_problem_report', {}, {
+   const response = await api.call('member_problem_report', {}, {
     ...report.payload, screenshot, public_consent:consent
-   });
-   if (!created?.number) throw new Error('Missing issue number');
+   }, {responseType:'response'});
+   if (response.status !== 201) throw new Error('Submission not confirmed');
+   submitted = true;
   } catch (error) {
    const code = error instanceof ApiError ? error.status : 0;
    status = code === 401 || code === 403 ? 'Please sign in again or use email.'
     : code === 429 ? 'Please wait a minute between reports.'
     : code === 503 ? 'Direct reporting is unavailable. Please use Draft email below.'
     : code === 400 || code === 413 ? 'Check the report and screenshot, then try again.'
-    : 'Could not confirm submission. Check the issue list before retrying or use email.';
+    : 'Could not confirm submission. Please contact support by email.';
   } finally { sending = false; }
  }
 
@@ -105,8 +106,8 @@
   <h2 id="report-title">Report a problem</h2>
   <button type="button" class="text-button" disabled={sending} on:click={() => dialog.close()}>Close</button>
  </div>
- {#if created}
-  <p role="status">Thank you. Your report is now <a class="text-link" href={created.url} target="_blank" rel="noopener noreferrer">GitHub issue #{created.number}</a>.</p>
+ {#if submitted}
+  <p role="status">Thank you. Your report was submitted.</p>
  {:else}
  <fieldset disabled={sending}>
  <p class="fine">Page · {page}</p>
