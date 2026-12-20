@@ -86,7 +86,7 @@ test('located Enter stories appear with private draft links and address-only sto
  const tree={version:1,entries:[{id:1,interest:'Planting the garden',location}],commits:[
   {id:'written',startingEnterId:1,storyMarkdown:'# A garden story'},
   {id:'address',startingEnterId:1,storyLocation:address},
-  {id:'placed',startingEnterId:1,storyLocation:{...address,mapPoint:location}},
+  {id:'placed',startingEnterId:1,storyTitle:'First sprouts',storyLocation:{...address,mapPoint:location}},
   {id:'removed',startingEnterId:1,storyMarkdown:'Text',storyLocation:''},
   {id:'unstarted',startingEnterId:1}
  ]};
@@ -97,7 +97,7 @@ test('located Enter stories appear with private draft links and address-only sto
  assert.equal(stories[1].entry.location,'Mount Vernon, WA');
  const experiment={...draft('experiment','experiment'),meta:{workspace_locations:[point]}};
  const [place]=experimentMapPlaces([experiment],[experiment],stories);
- assert.deepEqual(place.experiments.map(entry=>entry.title),['experiment','A garden story','Planting the garden']);
+ assert.deepEqual(place.experiments.map(entry=>entry.title),['experiment','A garden story','First sprouts']);
  assert.equal(place.experiments[1].href,'/enter/story/?workspace=a&commit=written');
  assert.deepEqual(draftStoryLocations([workspace],undefined),[]);
 });

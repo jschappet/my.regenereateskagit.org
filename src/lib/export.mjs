@@ -1,3 +1,4 @@
+import {hasStoryDraft as hasSavedStory} from './story-title.mjs';
 import {strToU8,zipSync} from 'fflate';
 import {locationLabel} from './enter-location.mjs';
 import {markdownImages} from './markdown.mjs';
@@ -63,9 +64,6 @@ export function enterArchivePreview(parent,docs){
   hasSavedStory(commit)?[workSetPath(index),storyPath(index)]:[workSetPath(index)])];
 }
 
-function hasSavedStory(commit){
- return !!commit.storyMarkdown?.trim()||commit.storyLocation!==undefined||commit.storyTags!==undefined;
-}
 const heading=text=>String(text??'').replace(/\s+/g,' ').trim();
 const image=(url,alt)=>url?`![${heading(alt).replace(/[\[\]]/g,'')}](<${url.replace(/[<>]/g,part=>encodeURIComponent(part))}>)`:'';
 
@@ -115,7 +113,8 @@ function writeEnterFiles(parent,docs,paths,files,rewrite){
    started?`[Story](../${storyPath(index)})`:'',...results
   ].filter(Boolean).join('\n\n'),'../'));
   if(started)files[storyPath(index)]=strToU8(rewrite([
-   commit.storyMarkdown?.trim()||`# ${title}`,
+   commit.storyTitle?.trim() ? `# ${heading(commit.storyTitle)}` : '',
+   commit.storyMarkdown?.trim() || (commit.storyTitle?.trim() ? '' : `# ${title}`),
    commit.storyLocation&&locationLabel(commit.storyLocation),
    commit.storyTags?.length?`Tags: ${commit.storyTags.join(', ')}`:''
   ].filter(Boolean).join('\n\n'),'../'));

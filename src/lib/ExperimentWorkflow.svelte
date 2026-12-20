@@ -69,6 +69,8 @@
   item.id,{...emptyPlan(),...saved.get('act:'+item.id)?.meta?.plan},
  ]));
  let storyEdited=!!saved.get('story') && saved.get('story')?.meta?.generated!==true;
+ let storyTitle=saved.get('story')?.title??'';
+ if(storyTitle==='Story So Far' && !saved.get('story')?.meta?.title_provided)storyTitle='';
  let storyText=saved.get('story')?.body_md??'';
  let locations:ExperimentLocation[]=saved.has('story')?structuredClone(locationsFor(saved.get('story')!)):[];
  let locationDialog:HTMLDialogElement;
@@ -102,7 +104,7 @@
   return [response.sentence.trim(),response.notes.trim()].filter(Boolean).join('\n\n');
  }
  function payloads(tags:string[],items:Item[],notes:string,plans:Record<string,Plan>,
-   story:string,storyEdited:boolean,locations:ExperimentLocation[]){
+   story:string,storyEdited:boolean,locations:ExperimentLocation[],storyTitle:string){
   const root=saved.get('experiment')!;
   const brainstormBody=[items.filter(item=>!item.removed).map(item=>'- '+item.title).join('\n'),notes.trim()]
    .filter(Boolean).join('\n\n');
@@ -119,7 +121,7 @@
    if(plan.done&&plan.reflection.trim())body.push('What I noticed or found out: '+plan.reflection.trim());
    payloads.set(key,childPayload(key,'act',item.title,body.join('\n\n'),{brainstorm_item_id:item.id,plan}));
   }
-  payloads.set('story',childPayload('story','story','Story So Far',story,{generated:!storyEdited,workspace_locations:locations}));
+  payloads.set('story',childPayload('story','story',storyTitle.trim()||'Story So Far',story,{title_provided:!!storyTitle.trim(),generated:!storyEdited,workspace_locations:locations}));
   return payloads;
  }
  function samePlan(a:Plan,b:Plan){
@@ -128,10 +130,10 @@
  }
 
  const initialFocus={...emptyResponse(),...(experimentStartingPoint(parent,$documents)?.meta?.focus??saved.get('focus')?.meta?.response)};
- let baseline=structuredClone(payloads(tags,items,notes,plans,storyEdited?storyText:storyDraft(initialFocus,items,plans),storyEdited,locations));
+ let baseline=structuredClone(payloads(tags,items,notes,plans,storyEdited?storyText:storyDraft(initialFocus,items,plans),storyEdited,locations,storyTitle));
  $: draftStory=storyDraft(focus,items,plans);
  $: story=storyEdited?storyText:draftStory;
- $: updates=payloads(tags,items,notes,plans,story,storyEdited,locations);
+ $: updates=payloads(tags,items,notes,plans,story,storyEdited,locations,storyTitle);
  $: changed=[...updates].filter(([key,payload])=>{
   const previous=baseline.get(key);
   return !previous||!sameContent(previous,payload);
@@ -242,6 +244,11 @@
     return false;
    }
   }
+  if(changed.some(([key])=>key==='story') && !storyTitle.trim() && (storyEdited || selected==='story' || baseline.get('story')?.meta?.title_provided)){
+   selected='story';
+   error='Enter a story title before saving your story.';
+   return false;
+  }
   if(locations.some(location=>!validLocation(location))){
    selected='story';
    error='Complete the location name, street address, city, and state, or clear the location.';
@@ -282,7 +289,7 @@
   }
   plans=Object.fromEntries(items.map(item=>[item.id,{...emptyPlan(),...saved.get('act:'+item.id)?.meta?.plan}]));
   const previousStory=baseline.get('story');
-  baseline=structuredClone(payloads(tags,items,notes,plans,story,storyEdited,locations));
+  baseline=structuredClone(payloads(tags,items,notes,plans,story,storyEdited,locations,storyTitle));
   if(previousStory)baseline.set('story',previousStory);
  }
  $: sources=(parent.meta?.links??[]).filter(link=>link.relation==='grew_from').flatMap(link=>link.targets);
@@ -406,6 +413,7 @@
       </div>
      {/each}
     </div>
+    <label>Story title (required)<input required bind:value={storyTitle}/></label>
     <label>Story<textarea rows="14" value={story} on:input={e=>{storyText=e.currentTarget.value;storyEdited=true;}}></textarea></label>
    </div>
 
@@ -422,7 +430,11 @@
   {#if error}<p class="alert" role="alert">{error}</p>{/if}
   {#if selected==='story'&&savedStory}
    <details class="legacy-notebook"><summary>Share a story on the map</summary>
+    {#if !storyTitle.trim() || changed.some(([key])=>key==='story')}
+     <p>Save your story with a title before sharing it on the map.</p>
+    {:else}
     <MapSubmission {parent} story={savedStory} mapLocations={locationsFor(savedStory)} suggestedPlace={locationsFor(savedStory)[0]?.name??''}/>
+    {/if}
    </details>
   {/if}
  </div>

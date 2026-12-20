@@ -44,7 +44,7 @@ test('Enter archives carry the tree, work sets, story, private notes, and nested
   {id:1,parentId:null,interest:'Restore the garden',status:'In Progress',notes:'Workspace detail'},
   {id:2,parentId:1,interest:'Plant seeds',status:'Completed',photos:[{url:'/uploads/seeds.png',description:'Seeds'}]}
  ],commits:[{id:'set',name:'Spring planting',startingEnterId:1,results:[{entryId:2,status:'done',actualMinutes:15}],
-  storyMarkdown:'We planted together. ![Seeds](</uploads/seeds.png>)'}]});
+  storyTitle:'A day in the garden',storyMarkdown:'We planted together. ![Seeds](</uploads/seeds.png>)'}]});
  const note={...doc('note','enter_task_note','Private note ![Seeds](/uploads/seeds.png)',{
   links:[{relation:'part_of',targets:[{document_id:'workspace',enter_id:2}]}]
  }),submitted_by:7};
@@ -61,6 +61,7 @@ test('Enter archives carry the tree, work sets, story, private notes, and nested
  assert.match(read('workspace.md'),/  - \[Plant seeds · Completed\]/);
  assert.match(read('workspace.md'),/notes\/enter-2-note\.md/);
  assert.match(read('work-sets/work-set-1.md'),/Spring planting[\s\S]*15 minutes/);
+ assert.match(read('stories/story-1.md'),/^# A day in the garden\n\nWe planted/);
  assert.match(read('stories/story-1.md'),/\.\.\/attachments\/001-seeds\.png/);
  assert.match(read('notes/enter-2-note.md'),/Private note.*\.\.\/attachments\/001-seeds\.png/);
  assert.match(read('history/notes/enter-2-note/0001-earlier.md'),/\.\.\/\.\.\/\.\.\/attachments\/001-seeds\.png/);

@@ -1,3 +1,4 @@
+import {hasStoryDraft,storyFields} from './story-title.mjs';
 import {locationLabel} from './enter-location.mjs';
 import {linksTo} from './journey.mjs';
 import {isMapCopy,mapKey} from './raft-flow.mjs';
@@ -83,11 +84,11 @@ export function draftStoryLocations(documents,ownerId){
   const entries=new Map(tree.entries.map(entry=>[entry.id,entry]));
   const workspace=document.revision.document_id;
   return tree.commits.flatMap(commit=>{
-   if(!commit?.id||!(commit.storyMarkdown?.trim()||commit.storyLocation!==undefined||commit.storyTags!==undefined))return [];
+   if(!commit?.id||!hasStoryDraft(commit))return [];
    const start=entries.get(commit.startingEnterId);
    const location=commit.storyLocation??start?.location;
    if(!location||(typeof location==='string'&&!location.trim()))return [];
-   const title=commit.storyMarkdown?.match(/^#\s+(.+)$/m)?.[1]?.trim()||commit.name?.trim()||start?.interest?.trim()||document.title;
+   const title=storyFields(commit).title.trim()||commit.name?.trim()||start?.interest?.trim()||document.title;
    const href='/enter/story/?'+new URLSearchParams({workspace,commit:commit.id});
    const point=location.kind==='map'?location:location.mapPoint;
    return [{

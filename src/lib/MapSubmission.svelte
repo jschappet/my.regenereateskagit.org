@@ -32,7 +32,7 @@
  }
 
  async function submit(){
-  if(busy||!editable||!story?.body_md.trim())return;
+  if(busy||!editable||!story?.title.trim()||!story.body_md.trim())return;
   if(latitude==null||longitude==null||Math.abs(latitude)>90||Math.abs(longitude)>180)return;
   if(![exploration,happened,takeaway,location].every(value=>value.trim()))return;
   busy=true;
@@ -47,7 +47,7 @@
    };
    let draft:Draft;
    try{
-    draft=await saveDocument({doc_type:'experiment',title:parent.title,body_md:'',meta},publication??null,id);
+    draft=await saveDocument({doc_type:'experiment',title:story.title.trim(),body_md:'',meta},publication??null,id);
    }catch(error){
     if(!(error instanceof ApiError)||error.status!==409)throw error;
     await loadDocument(id);

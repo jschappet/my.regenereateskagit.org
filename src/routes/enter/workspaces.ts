@@ -31,6 +31,7 @@ export type WorkCommit = {
  timing: WorkTiming;
  results: CommitResult[];
  savedAt: string;
+ storyTitle?: string;
  storyMarkdown?: string;
  storyLocation?: EnterLocation;
  storyPrecision?: StoryPrecision;
@@ -50,9 +51,7 @@ export function workSetName(commit: WorkCommit, startingEnterName?: string) {
  return commit.name?.trim() || startingEnterName?.trim() || 'Untitled work set';
 }
 
-export function hasStoryDraft(commit: WorkCommit) {
- return !!commit.storyMarkdown?.trim() || commit.storyLocation !== undefined || commit.storyTags !== undefined;
-}
+export {hasStoryDraft} from '$lib/story-title.mjs';
 
 export function workspaceUrl(id: string) {
  return `/enter/?workspace=${encodeURIComponent(id)}`;
