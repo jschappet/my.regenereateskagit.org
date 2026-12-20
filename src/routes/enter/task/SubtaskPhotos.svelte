@@ -7,6 +7,7 @@
  import { enterName } from './tasks';
 
  export let entry: Entry;
+ export let readonly = false;
  export let persist: (photo: EnterPhoto) => Promise<void>;
 
  let dialog: HTMLDialogElement;
@@ -51,6 +52,7 @@
   {/each}
  </div>
 {/if}
+{#if !readonly}
 <button type="button" class="button small add-photo" aria-haspopup="dialog" aria-label={`Add photo for ${enterName(entry)}`} on:click={open}>Add photo</button>
 
 <dialog class="modal" bind:this={dialog} aria-label={`Add photo for ${enterName(entry)}`} on:cancel={event => { if (saving || uploading) event.preventDefault(); }}>
@@ -66,11 +68,12 @@
   </div>
  </form>
 </dialog>
+{/if}
 
 <style>
  .photos { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: .75rem; }
  figure { width: min(10rem, 100%); margin: 0; }
  img { display: block; width: 100%; max-height: 8rem; object-fit: contain; }
  figcaption { margin-top: .25rem; font-size: .85rem; }
- .add-photo { margin-top: .5rem; }
+ .add-photo { margin-top: .75rem; background:transparent; border:1px dashed #869783; color:var(--green); padding:9px 13px; font-size:13px; }
 </style>

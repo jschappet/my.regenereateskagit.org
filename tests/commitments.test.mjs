@@ -1,0 +1,69 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {committedTasks, defaultFilters, filteredWork, updateTask} from '../src/routes/todos/commitments.ts';
+
+const entries = [
+ {id:1,parentId:null,status:'In Progress'},
+ {id:2,parentId:1,status:'Active'},
+ {id:3,parentId:2,status:'In Progress',metadata:{other:1},photos:[{url:'/a',description:'Before'}]},
+ {id:4,parentId:1,status:'Closed'}
+];
+const commit = {id:'creek',startingEnterId:1,storyTitle:'Creek',storyMarkdown:'A draft',
+ results:[1,3,4].map(entryId=>({entryId,status:''}))};
+const tree = {entries,commits:[commit]};
+const change = (source,id,edit)=>updateTask(source,source.entries,'creek',id,edit);
+
+test('outline skips uncommitted intermediates and closed tasks, with one owner per task',()=>{
+ const [work] = committedTasks(entries,[commit]);
+ assert.deepEqual(work.tasks.map(t=>[t.entry.id,t.depth]),[[1,0],[3,1]]);
+ const commits = [commit,{id:'later',startingEnterId:3,results:[{entryId:3,status:'done'}]}];
+ const groups = committedTasks(entries,commits);
+ assert.deepEqual(groups.map(w=>w.tasks.map(t=>t.entry.id)),[[1],[3]]);
+ assert.throws(()=>change({...tree,commits},3,{kind:'notes',value:'wrong owner'}),/no longer/);
+});
+
+test('photos, research and responses stay with their task and preserve the Work Set story',()=>{
+ const photo = {url:'/b',description:'After'};
+ let saved = change(tree,3,{kind:'photo',photo});
+ saved = change(saved,3,{kind:'notes',value:'**Water**'});
+ saved = change(saved,3,{kind:'reflection',key:'Actions',value:'  Plant  '});
+ assert.deepEqual(saved.entries[2].photos,[...entries[2].photos,photo]);
+ assert.equal(saved.entries[2].md_body,'**Water**');
+ assert.deepEqual(saved.entries[2].metadata,{other:1,reflections:{Actions:'Plant'}});
+ saved = change(saved,3,{kind:'reflection',key:'Actions',value:''});
+ assert.deepEqual(saved.entries[2].metadata,{other:1,reflections:{}});
+ assert.equal(saved.entries[0],entries[0]);
+ assert.equal(entries[2].photos.length,1);
+ assert.equal(saved.commits[0],commit);
+});
+
+test('completion respects committed descendants and reopening preserves photos and story',()=>{
+ const complete = {kind:'status',done:true,date:'2026-12-20'};
+ assert.throws(()=>change(tree,1,complete),/subtasks/);
+ const done = change(tree,3,complete);
+ assert.equal(done.commits[0].results[1].completedOn,complete.date);
+ assert.throws(()=>change(done,3,{kind:'notes',value:'oops'}),/Reopen/);
+ const parent = change(done,1,complete);
+ assert.deepEqual(parent.commits[0].results[0].excludedDescendants,[2,4]);
+ const reopened = change(parent,3,{...complete,done:false});
+ assert.equal(reopened.entries[0].status,'In Progress');
+ assert.equal(reopened.commits[0].results[0].status,'');
+ assert.equal(reopened.entries[2].status,'In Progress');
+ assert.equal(reopened.commits[0].results[1].completedOn,'');
+ assert.equal(reopened.commits[0].storyMarkdown,commit.storyMarkdown);
+ assert.deepEqual(reopened.entries[2].photos,entries[2].photos);
+});
+
+test('project filters combine keyword, tag, location and inclusive dates without changing the outline',()=>{
+ const a = {title:'A',keywords:'Native plants',tags:['Flora'],locations:['Skagit'],due:'',created:'2026-12-20'};
+ const b = {...a,title:'B',due:'2026-12-21',created:'2026-12-18',locations:['Seattle']};
+ const work = [a,b];
+ const f = defaultFilters();
+ assert.deepEqual(filteredWork(work,f),[b,a]);
+ assert.deepEqual(filteredWork(work,{...f,sort:'newest'}),[a,b]);
+ assert.deepEqual(filteredWork(work,{...f,to:b.due}),[b]);
+ assert.deepEqual(filteredWork(work,{...f,field:'created',from:a.created,to:a.created,query:'PLANT',tag:'Flora',location:'Skagit'}),[a]);
+ assert.deepEqual(filteredWork(work,{...f,tag:'Other'}),[]);
+ assert.deepEqual(filteredWork(work,{...f,location:'Skagit'}),[a]);
+ assert.deepEqual(work,[a,b]);
+});

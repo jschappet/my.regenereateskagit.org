@@ -9,6 +9,7 @@
  import type { EnterPhoto, Entry } from '../sample-tree';
  import { dateLabel, enterName, taskBody } from '../task/tasks';
  import { openTaskNote } from '../task/task-notes';
+ import { prompts } from '../reflections';
  import { storyPhotos } from './story-template';
 
  export let draft: Draft;
@@ -74,8 +75,13 @@
    </summary>
    {#if entry.location && locationLabel(entry.location)}<p class="fine">{locationLabel(entry.location)}</p>{/if}
    {#if entry.tags.length}<p class="fine">{entry.tags.join(' · ')}</p>{/if}
+   {#if (entry.md_body ?? entry.body_md)?.trim()}<h3>Research Notes</h3>{/if}
    {#if body.trim()}<div class="invitation-body">{@html renderMarkdown(body)}</div>{/if}
    {#if entry.notes.trim() && entry.notes !== body}<div class="invitation-body">{@html renderMarkdown(entry.notes)}</div>{/if}
+   {#each prompts as prompt}
+    {@const answer = entry.metadata?.reflections?.[prompt.label]}
+    {#if answer}<p class="reflection"><strong>{prompt.label}</strong> · {prompt.stem} {answer}</p>{/if}
+   {/each}
    {#if result?.completedOn}<p class="fine">Completed {dateLabel(result.completedOn)}</p>{/if}
    {#if result?.actualMinutes != null}<p class="fine">{result.actualMinutes} minutes</p>{/if}
    {#if result?.notes.trim()}
@@ -115,6 +121,7 @@
 </aside>
 
 <style>
+ .reflection { white-space:pre-wrap; color:var(--ink); margin:.5rem 0; }
  aside { overflow-wrap: anywhere; }
  h2 { margin-top: 0; }
  h3 { font-size: 1rem; }

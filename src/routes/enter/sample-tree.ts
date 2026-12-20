@@ -86,6 +86,7 @@ export type Entry = {
  tags: string[];
  location: EnterLocation;
  notes: string;
+ metadata?: { reflections?: Record<string, string>; [key: string]: unknown };
  md_body?: string;
  body_md?: string;
  photos?: EnterPhoto[];
