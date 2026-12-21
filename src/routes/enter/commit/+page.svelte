@@ -1,6 +1,7 @@
 <script lang="ts">
  import { page } from '$app/stores';
- import { message } from '$lib/workspace';
+ import ShareWorkSet from '$lib/ShareWorkSet.svelte';
+ import { message, session } from '$lib/workspace';
  import { getVisibleEntries, initialCommitResult, openWorkspace, type WorkCommit } from '../workspaces';
  import { canDo, getBranch } from '../entry-status';
  import CommitEditor from './CommitEditor.svelte';
@@ -48,6 +49,9 @@
   {#await commit}
    <p role="status">Loading commit…</p>
   {:then result}
+   {#if result.initialCommit.savedAt && $session.profile?.roles.includes('admin') && $session.profile.user?.id === result.draft.submitted_by}
+    <ShareWorkSet draft={result.draft} workSet={result.initialCommit.id}/>
+   {/if}
    <CommitEditor draft={result.draft} tree={result.tree} initialCommit={result.initialCommit} />
   {:catch error}
    <h1>Commit</h1>

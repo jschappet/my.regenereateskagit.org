@@ -45,7 +45,7 @@ export function finishCommittedEnter(tree: WorkspaceTree, visible: Entry[], entr
   ...tree,
   entries: tree.entries.map(entry => entry.id === entryId ? { ...entry, status: 'Completed' } : entry),
   commits: tree.commits?.map(commit => commit.id === work.commit.id ? {
-   ...commit, savedAt,
+   ...commit, createdAt: commit.createdAt || commit.savedAt, savedAt,
    results: commit.results.map(result => result.entryId === entryId ? { ...result, status: 'done', completedOn: date } : result)
   } : commit)
  };
@@ -81,7 +81,7 @@ export function finishWorkSet(tree: WorkspaceTree, visible: Entry[], entryId: nu
    excludedDescendants
   });
  }
- const updated = { ...commit, savedAt, results: [...results.values()] };
+ const updated = { ...commit, createdAt: commit.createdAt || commit.savedAt, savedAt, results: [...results.values()] };
  const commits = tree.commits ?? [];
  return {
   ...tree,

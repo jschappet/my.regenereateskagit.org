@@ -1,4 +1,4 @@
-import { canComplete, finishCommittedEnter, finishWorkSet, openCommittedEnters, taskWorkCommit } from '../entry-status';
+import { finishCommittedEnter, finishWorkSet, openCommittedEnters, taskWorkCommit } from '../entry-status';
 import { getVisibleEntries, openWorkspace, readWorkspaceTree, saveWorkspace, type WorkCommit, type WorkspaceTree } from '../workspaces';
 import type { EnterPhoto, Entry } from '../sample-tree';
 import type { Draft } from '$lib/types';
@@ -41,15 +41,6 @@ function taskFromWorkspace(draft: Draft, tree: WorkspaceTree, entryId: number) {
 }
 
 export type Task = Awaited<ReturnType<typeof loadTask>>;
-
-export async function editTask(task: Task, entry: Entry): Promise<Task> {
- if (entry.status === 'Completed' && task.entry.status !== 'Completed' && !canComplete(task.entries, task.entry.id)) {
-  throw new Error('Complete all subtasks before marking this Enter Completed.');
- }
- const tree = { ...task.tree, entries: task.tree.entries.map(item => item.id === task.entry.id ? entry : item) };
- const draft = await saveWorkspace(task.draft.title, tree, task.draft, task.draft.revision.document_id);
- return taskFromWorkspace(draft, readWorkspaceTree(draft), entry.id);
-}
 
 export async function addTaskPhoto(task: Task, entryId: number, photo: EnterPhoto): Promise<Task> {
  if (!task.entries.some(entry => entry.id === entryId)) throw new Error('This subtask is no longer available.');

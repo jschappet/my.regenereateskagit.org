@@ -2,12 +2,12 @@
  import {api,bootstrap,message} from './workspace';import Icon from './Icon.svelte';
  let username='',password='',busy=false,error='';
  let usernameField:HTMLInputElement;
- const registrationUrl='https://regenerateskagit.org/login/?mode=register';
+ const registrationUrl='/join/';
  function focusLogin(){
   usernameField.focus({preventScroll:true});
   usernameField.scrollIntoView({block:'center'});
  }
- async function login(){busy=true;error='';try{await api.call('login',{},new URLSearchParams({username,password}));password='';await bootstrap();}catch(e){error=e instanceof Error&&'status'in e&&e.status===403?'That username or password wasn’t recognized.':message(e);}finally{busy=false;}}
+ async function login(){busy=true;error='';try{const result=await api.call<{onboarded:boolean}>('login',{},new URLSearchParams({username,password}));password='';if(result?.onboarded){window.location.replace('/todos/');return;}await bootstrap();}catch(e){error=e instanceof Error&&'status'in e&&e.status===403?'That username or password wasn’t recognized.':message(e);}finally{busy=false;}}
 </script>
 <div class="signin-wrap"><div class="signin-story">
     <span class="eyebrow">REGENERATE SKAGIT · RAFT</span>

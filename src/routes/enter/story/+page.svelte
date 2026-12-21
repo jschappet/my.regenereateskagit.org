@@ -29,10 +29,14 @@
   <h1>Draft Story</h1>
   <p role="status">Loading story…</p>
  {:then result}
+  {#if $page.url.searchParams.get('from') === 'todos'}
+   <a class="text-link" href={`/todos/#work-${result.draft.revision.document_id}-${result.commit.id}`}>← Back to Todo List</a>
+  {:else}
   <a class="text-link" href={result.taskBack ?? workspaceUrl(result.draft.revision.document_id)}>{result.taskBack ? 'Back to Task' : 'Back to Idea Tree'}</a>
+  {/if}
   <h1>Draft Story</h1>
   {#key source}
-   <StoryEditor draft={result.draft} tree={result.tree} commit={result.commit} initialMarkdown={result.commit.storyMarkdown ?? ''} origin={$page.url.origin} />
+   <StoryEditor draft={result.draft} tree={result.tree} commit={result.commit} origin={$page.url.origin} />
   {/key}
  {:catch error}
   <a class="text-link" href={workspaceId ? workspaceUrl(workspaceId) : '/enter/'}>Back to Idea Trees</a>

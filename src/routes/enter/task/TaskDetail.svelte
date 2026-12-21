@@ -1,27 +1,21 @@
 <script lang="ts">
  import { goto } from '$app/navigation';
  import { washingtonDate } from '$lib/timesheet.mjs';
- import { tick } from 'svelte';
  import { renderMarkdown } from '$lib/markdown.mjs';
- import EnterLocationWidget from '$lib/EnterLocationWidget.svelte';
- import TagEditor from '$lib/TagEditor.svelte';
  import { message } from '$lib/workspace';
- import type { EnterPhoto, Entry } from '../sample-tree';
- import { canComplete, canDo, enterStatuses, getBranch, workCompletionEntries, type EnterStatus } from '../entry-status';
+ import type { EnterPhoto } from '../sample-tree';
+ import { canDo, enterStatuses, getBranch, workCompletionEntries, type EnterStatus } from '../entry-status';
  import TaskNotes from './TaskNotes.svelte';
  import SubtaskPhotos from './SubtaskPhotos.svelte';
  import EnterStatusBadge from '../EnterStatusBadge.svelte';
  import { workSetUrl } from '../workspaces';
- import { addTaskPhoto, dateLabel, editTask, enterName, prepareTaskStory, storyUrl, taskBody, taskPath, type Task } from './tasks';
+ import { addTaskPhoto, dateLabel, enterName, prepareTaskStory, storyUrl, taskBody, taskPath, type Task } from './tasks';
 
  export let task: Task;
- let editDialog: HTMLDialogElement;
  let completionDialog: HTMLDialogElement;
  let postponed = new Set<number>();
  let actionError = '';
- let editing: Entry | undefined;
  let saving = false;
- let error = '';
  const primaryFilters = ['In Progress', 'Completed'] as const;
  let statusFilter: EnterStatus | 'All' = 'In Progress';
 
@@ -34,7 +28,6 @@
  $: workspaceId = draft.revision.document_id;
  $: path = taskPath(task.entries, task.entry);
  $: dueDate = task.work?.status !== 'done' ? task.work?.commit.timing?.endDate : undefined;
- $: canMarkComplete = task.entry.status === 'Completed' || canComplete(task.entries, task.entry.id);
  $: reviewEntries = workCompletionEntries(task.entries, task.entry.id, task.tree.commits)
   .filter(entry => entry.id !== task.entry.id);
 
@@ -60,26 +53,6 @@
  }
 
 
- async function openEditor() {
-  editing = { ...task.entry, tags: [...task.entry.tags] };
-  error = '';
-  await tick();
-  editDialog.showModal();
- }
-
- async function saveEdit() {
-  if (!editing || saving) return;
-  saving = true;
-  error = '';
-  try {
-   task = await editTask(task, { ...editing, interest: editing.interest.trim() });
-   editDialog.close();
-  } catch (cause) {
-   error = message(cause);
-  } finally {
-   saving = false;
-  }
- }
  async function savePhoto(entryId: number, photo: EnterPhoto) {
   if (saving) throw new Error('Wait for the current save to finish, then try again.');
   saving = true;
@@ -92,8 +65,7 @@
 </script>
 
 <header>
- <h1>{enterName(task.entry)}  <button type="button" class="button small" aria-haspopup="dialog" on:click={openEditor}>Edit Enter</button>
-</h1>
+ <h1>{enterName(task.entry)}</h1>
  <div class="row wrap">
   <EnterStatusBadge status={task.entry.status} href={workSetUrl(workspaceId, task.work?.commit.id)} />
   {#if dueDate}<span>Due <time datetime={dueDate}>{dateLabel(dueDate)}</time></span>{/if}
@@ -166,32 +138,6 @@
  </form>
 </dialog>
 
-<dialog class="modal" bind:this={editDialog} aria-labelledby="edit-task-heading" on:close={() => { editing = undefined; }} on:cancel={event => { if (saving) event.preventDefault(); }}>
- <h2 id="edit-task-heading">Edit Enter</h2>
- {#if editing}
-  <form on:submit|preventDefault={saveEdit}>
-   <fieldset disabled={saving}>
-    <label>Enter name <input bind:value={editing.interest} required /></label>
-    <label>Status
-     <select bind:value={editing.status}>
-      {#each enterStatuses as status}<option value={status} disabled={status === 'Completed' && !canMarkComplete}>{status}</option>{/each}
-     </select>
-    </label>
-    {#if !canMarkComplete}<p class="fine">Complete all subtasks before marking this Enter Completed.</p>{/if}
-    <TagEditor bind:tags={editing.tags} />
-    <p>Location</p>
-    <EnterLocationWidget bind:location={editing.location} />
-    <label>Details <textarea rows="3" bind:value={editing.notes}></textarea></label>
-   </fieldset>
-   {#if error}<p class="alert" role="alert">{error}</p>{/if}
-   <div class="row wrap">
-    <button type="submit" class="button primary" disabled={saving || !editing.interest.trim()}>{saving ? 'Saving…' : 'Save'}</button>
-    <button type="button" class="button" disabled={saving} on:click={() => editDialog.close()}>Cancel</button>
-   </div>
-  </form>
- {/if}
-</dialog>
-
 <style>
  header { margin: 1rem 0; overflow-wrap: anywhere; }
  .task-body { margin-top: .75rem; }
@@ -199,7 +145,6 @@
  fieldset { border: 0; margin: 0 0 .75rem; padding: 0; min-inline-size: 0; }
  h1 { margin: .4rem 0; }
  .task-actions { margin-top: 1.25rem; }
- fieldset select { width: auto; }
  .subtasks { margin-top: 1.25rem; }
  .subtask { margin-block: .75rem; overflow-wrap: anywhere; }
  .subtask h3 { margin: 0; }

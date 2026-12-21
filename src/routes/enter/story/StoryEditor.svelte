@@ -1,4 +1,5 @@
 <script lang="ts">
+ import {storyFields, storyReady} from '$lib/story-title.mjs';
  import { goto } from '$app/navigation';
  import { mapKey } from '$lib/raft-flow.mjs';
  import { onMount, tick } from 'svelte';
@@ -13,13 +14,13 @@
  import { renderMarkdown } from '$lib/markdown.mjs';
  import type { Draft } from '$lib/types';
  import { api, ApiError, documents, loadDocument, message, saveDocument, stableDocumentId, upsert } from '$lib/workspace';
- import { saveWorkspace, workSetName, type WorkCommit, type WorkspaceTree } from '../workspaces';
+ import { saveWorkspace, type WorkCommit, type WorkspaceTree } from '../workspaces';
 
  export let draft: Draft;
  export let tree: WorkspaceTree;
  export let commit: WorkCommit;
- export let initialMarkdown: string;
  export let origin: string;
+ let titleInput: HTMLInputElement;
  let editor: HTMLTextAreaElement | undefined;
  let publishDialog: HTMLDialogElement;
  let publishing = false;
@@ -35,11 +36,11 @@
  $: canSubmit = !publication || ['draft', 'changes_requested'].includes(publication.status);
  function openPublish() {
   publishError = '';
-  publishDialog.showModal();
+  if (ready) publishDialog.showModal();
  }
 
  async function submitStory() {
-  if (publishing || !markdown.trim() || !locationRequest) return;
+  if (publishing || !ready || !locationRequest) return;
   const request = locationRequest;
   publishing = true;
   publishError = '';
@@ -54,9 +55,8 @@
     if (!(cause instanceof ApiError) || cause.status !== 404) throw cause;
    }
    if (!current || ['draft', 'changes_requested'].includes(current.status)) {
-    const title = markdown.match(/^#\s+(.+)$/m)?.[1]?.trim() || workSetName(commit, startingEnter?.interest);
     const copy = await saveDocument({
-     doc_type: 'experiment', title, body_md: '', tags: JSON.stringify(tags),
+     doc_type: 'experiment', title: title.trim(), body_md: '', tags: JSON.stringify(tags),
      meta: {
       journey_version: 1, experiment_id: publicationKey, experiment_status: 'completed',
       story_markdown: markdown.trim(), private_story_location: request
@@ -78,6 +78,7 @@
  }
 
  async function insertPhoto(photo: EnterPhoto) {
+  if (!title.trim()) { titleInput.focus(); titleInput.reportValidity(); return; }
   const position = !preview && editor ? editor.selectionEnd : markdown.length;
   const block = photoMarkdown(photo);
   const before = markdown.slice(0, position);
@@ -92,16 +93,19 @@
  }
 
  const startingEnter = tree.entries.find(entry => entry.id === commit.startingEnterId);
- let markdown = initialMarkdown;
+ const initial = storyFields(commit);
+ let title = initial.title;
+ let markdown = initial.body;
+ $: ready = storyReady(title, markdown);
  let location: EnterLocation = commit.storyLocation ?? startingEnter?.location ?? '';
  let precision: StoryPrecision = commit.storyPrecision ?? 'area';
  let tags = [...(commit.storyTags ?? startingEnter?.tags ?? [])];
- let savedStory = JSON.stringify({ storyMarkdown: markdown, storyLocation: location, storyPrecision: precision, storyTags: tags });
+ let savedStory = JSON.stringify({ storyTitle: title.trim(), storyMarkdown: markdown, storyLocation: location, storyPrecision: precision, storyTags: tags });
  let preview = false;
  let saving = false;
  let error = '';
 
- $: story = { storyMarkdown: markdown, storyLocation: location, storyPrecision: precision, storyTags: tags };
+ $: story = { storyTitle: title.trim(), storyMarkdown: markdown, storyLocation: location, storyPrecision: precision, storyTags: tags };
  $: snapshot = JSON.stringify(story);
  $: dirty = snapshot !== savedStory;
  const autosave = useAutosave(() => snapshot !== savedStory, save);
@@ -150,17 +154,21 @@
     {/each}
    </ul>
   </details>
+  <label for="story-title">Story title (required)</label>
+  <input id="story-title" required pattern=".*\S.*" bind:this={titleInput} bind:value={title} aria-describedby="title-help" />
+  <p id="title-help" class="fine">{title.trim() ? 'This title will appear on the map.' : 'Enter a title to write your story or insert photos.'}</p>
   <div class="row wrap story-views" role="group" aria-label="Story view">
    <button type="button" class="button" class:primary={!preview} aria-pressed={!preview} on:click={() => { preview = false; }}>Edit</button>
    <button type="button" class="button" class:primary={preview} aria-pressed={preview} on:click={() => { preview = true; }}>Preview</button>
   </div>
   {#if preview}
    <div class="invitation-body story-preview" role="region" aria-label="Story preview">
+    {#if title.trim()}<h2>{title.trim()}</h2>{/if}
     {@html renderMarkdown(markdown)}
    </div>
   {:else}
    <label for="story">Story (Markdown)</label>
-   <textarea id="story" aria-describedby="story-help" rows="22" bind:this={editor} bind:value={markdown}></textarea>
+   <textarea id="story" readonly={!title.trim()} aria-describedby="story-help title-help" rows="22" bind:this={editor} bind:value={markdown}></textarea>
   {/if}
   <section class="story-details" aria-label="Story location and tags">
    <h2>Location</h2>
@@ -179,7 +187,7 @@
      {#if publication?.status === 'changes_requested' && typeof publication.review_notes === 'string' && publication.review_notes.trim()}
       <p><strong>Changes requested</strong> {publication.review_notes}</p>
      {/if}
-     <button type="button" class="button primary" aria-haspopup="dialog" disabled={!markdown.trim() || publishing} on:click={openPublish}>Publish</button>
+     <button type="button" class="button primary" aria-haspopup="dialog" disabled={!ready || publishing} on:click={openPublish}>Publish</button>
     {:else}
      <p role="status">{publication?.status === 'deployed' ? 'Published' : publication?.status === 'rejected' ? 'Publication declined' : 'Submitted for map review'}</p>
     {/if}
@@ -191,7 +199,7 @@
 
 <dialog class="modal" bind:this={publishDialog} aria-labelledby="publish-heading" on:cancel={event => { if (publishing) event.preventDefault(); }}>
  <form on:submit|preventDefault={submitStory}>
-  <h2 id="publish-heading">Publish story</h2>
+  <h2 id="publish-heading">Publish “{title.trim()}”</h2>
   <p>Submit your story and tags for review. A reviewer will verify the location before it appears on the map.</p>
   {#if locationRequest}
    <p><strong>Location for review</strong> {locationLabel(location)}</p>
@@ -201,7 +209,7 @@
   {/if}
   {#if publishError || error}<p class="alert" role="alert">{publishError || error}</p>{/if}
   <div class="row wrap">
-   <button class="button primary" disabled={publishing || !locationRequest}>{publishing ? 'Submitting…' : 'Submit for review'}</button>
+   <button class="button primary" disabled={publishing || !ready || !locationRequest}>{publishing ? 'Submitting…' : 'Submit for review'}</button>
    <button type="button" class="button" disabled={publishing} on:click={() => publishDialog.close()}>Cancel</button>
   </div>
  </form>

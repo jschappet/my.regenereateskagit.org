@@ -51,6 +51,25 @@ registered Heron host identity and account membership before real sign-in/conten
 access works. Public-site permissions are not inherited. This change does not
 insert a host or grant roles in any database.
 
+## Work Set onboarding
+
+Deploy Heron with migration `2026-12-20-000001_work_set_onboarding` before
+publishing the member app. Set the member host’s base URL to
+`https://my.regenerateskagit.org` for verification emails. Check that its
+capabilities include `onboarding_defaults` and `onboarding_preview`.
+
+Both Join links open `/join/`. Heron supplies the three starting Work Sets
+tagged `onboarding-default`. An admin can also open a saved Work Set they
+created, expand **Share this Work Set**, and send the link and passcode
+separately. The invitation includes selected task titles and details.
+Review that text for private information before sharing.
+
+Registration saves the instructions and source revision with the account.
+After verification, first sign-in creates the member’s own Work Set in
+Todo List. Open it to read the original instructions and add personal work.
+Reopening the same link with the passcode and the original account returns
+to that task. The passcode stays out of the URL and browser storage.
+
 ## Develop and preview
 
 For Vite hot reload against your existing Heron server, copy `.env.example` to

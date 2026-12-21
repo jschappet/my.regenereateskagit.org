@@ -30,7 +30,9 @@ export type WorkCommit = {
  name?: string;
  timing: WorkTiming;
  results: CommitResult[];
+ createdAt?: string;
  savedAt: string;
+ storyTitle?: string;
  storyMarkdown?: string;
  storyLocation?: EnterLocation;
  storyPrecision?: StoryPrecision;
@@ -50,9 +52,7 @@ export function workSetName(commit: WorkCommit, startingEnterName?: string) {
  return commit.name?.trim() || startingEnterName?.trim() || 'Untitled work set';
 }
 
-export function hasStoryDraft(commit: WorkCommit) {
- return !!commit.storyMarkdown?.trim() || commit.storyLocation !== undefined || commit.storyTags !== undefined;
-}
+export {hasStoryDraft} from '$lib/story-title.mjs';
 
 export function workspaceUrl(id: string) {
  return `/enter/?workspace=${encodeURIComponent(id)}`;
@@ -99,6 +99,7 @@ export function initialCommitResult(entryId: number): CommitResult {
 export function withWorkCommit(tree: WorkspaceTree, commit: WorkCommit): WorkspaceTree {
  const previous = tree.commits ?? [];
  const index = previous.findIndex(item => item.id === commit.id);
+ commit = { ...commit, createdAt: previous[index]?.createdAt || previous[index]?.savedAt || commit.createdAt || commit.savedAt };
  const commits = index < 0 ? [...previous, commit] : previous.map(item => item.id === commit.id ? commit : item);
  const entries = applyCommitStatuses(tree.entries, commit, previous[index], index < 0 ? [] : previous.slice(index + 1));
  return { ...tree, commits, entries: reconcileCompletion(entries, tree.trashedIds, undefined, commits) };
