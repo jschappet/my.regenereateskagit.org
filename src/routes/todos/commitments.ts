@@ -31,12 +31,9 @@ export function committedTasks(entries: Entry[], commits: WorkCommit[]) {
   groups.set(owner, group);
  }
  return Array.from(groups, ([commit, tasks]) => {
-  // A selected starting entry represents the Work Set itself.
-  const starting = tasks.find(item => item.id === commit.startingEnterId);
-  const subtasks = tasks.filter(item => item !== starting);
-  const ids = new Set(subtasks.map(item => item.id));
+  const ids = new Set(tasks.map(item => item.id));
   const children = new Map<number | null, Entry[]>();
-  for (const entry of subtasks) {
+  for (const entry of tasks) {
    let parent = entry.parentId;
    while (parent !== null && !ids.has(parent)) parent = byId.get(parent)?.parentId ?? null;
    const siblings = children.get(parent) ?? [];
@@ -51,9 +48,7 @@ export function committedTasks(entries: Entry[], commits: WorkCommit[]) {
    }
   }
   visit(null, 0);
-  const ready = subtasks.every(entry => entry.status === 'Completed');
-  const finished = ready && (starting ? starting.status === 'Completed' : !!commit.completedOn);
-  return {commit, tasks:ordered, starting, ready, finished, root:byId.get(commit.startingEnterId) ?? tasks[0]};
+  return {commit, tasks:ordered, root:byId.get(commit.startingEnterId) ?? tasks[0]};
  });
 }
 
@@ -75,36 +70,33 @@ export function updateTask(tree: WorkspaceTree, visible: Entry[], commitId: stri
   children.set(item.parentId,list);
  }
  for (const parent of branch) for (const child of children.get(parent) ?? []) branch.add(child);
- const isRoot = owner.startingEnterId === id;
- if (isRoot && edit.done) {
-  const work = committedTasks(visible,commits).find(group => group.commit === owner);
-  if (!work?.ready) throw new Error('Complete the subtasks in this Work Set first.');
+ const unfinished = visible.filter(item => item.id !== id && branch.has(item.id) && item.status !== 'Completed');
+ if (edit.done && unfinished.some(item => item.status !== 'Closed' && commits.findLast(c => c.results.some(r => r.entryId === item.id)) === owner)) {
+  throw new Error('Complete the subtasks in this Work Set first.');
  }
- // Subtasks are independently actionable, even when nested in the Idea Tree.
- // Exclude their descendants from the tree's automatic parent reopening rule.
- const excluded = visible.filter(item => item.id !== id && branch.has(item.id)
-  && (!isRoot || item.status !== 'Completed')).map(item => item.id);
+ // Reopening a child also reopens completed ancestors in this Work Set.
+ // Keep the result and entry in sync for the story reference and Idea Tree.
  const changed = new Set([id]);
- if (!edit.done && !isRoot && visible.some(item => item.id === owner.startingEnterId && item.status === 'Completed')
-  && commits.findLast(c => c.results.some(r => r.entryId === owner.startingEnterId)) === owner) {
-  changed.add(owner.startingEnterId);
+ if (!edit.done) {
+  const byId = new Map(visible.map(item => [item.id,item]));
+  let parentId = entry.parentId;
+  while (parentId !== null) {
+   const parent = byId.get(parentId);
+   if (!parent) break;
+   const result = owner.results.find(r => r.entryId === parent.id);
+   if (parent.status === 'Completed' && result && !result.excludedDescendants?.includes(id)
+    && commits.findLast(c => c.results.some(r => r.entryId === parent.id)) === owner) changed.add(parent.id);
+   parentId = parent.parentId;
+  }
  }
- const updated: WorkCommit = {...owner, completedOn:isRoot && edit.done ? edit.date : '', results:owner.results.map(result => changed.has(result.entryId) ? {
+ const updated: WorkCommit = {...owner, results:owner.results.map(result => changed.has(result.entryId) ? {
   ...result, status:edit.done ? 'done' : '', completedOn:edit.done ? edit.date : '',
-  excludedDescendants:edit.done && excluded.length ? excluded : undefined
+  excludedDescendants:edit.done && unfinished.length ? unfinished.map(item => item.id) : undefined
  } : result)};
  return {...tree, commits:commits.map(c => c === owner ? updated : c),
   entries:tree.entries.map(item => changed.has(item.id) ? {...item,
    ...(edit.done && item.id === id && edit.notes !== undefined ? {md_body:edit.notes} : {}),
    status:edit.done ? 'Completed' : 'In Progress'} : item)};
-}
-
-export function completeWorkSet(tree: WorkspaceTree, visible: Entry[], commitId: string, date: string): WorkspaceTree {
- const work = committedTasks(visible,tree.commits ?? []).find(group => group.commit.id === commitId);
- if (!work || work.finished || !work.ready) throw new Error('This Work Set is not ready to complete.');
- if (work.starting) return updateTask(tree,visible,commitId,work.starting.id,{kind:'status',done:true,date});
- // Some commitments include only selected children. Leave the unselected root alone.
- return {...tree,commits:tree.commits?.map(commit => commit === work.commit ? {...commit,completedOn:date} : commit)};
 }
 
 export type Filters = { query:string; tag:string; location:string; field:'due'|'created'; from:string; to:string; sort:'due'|'newest'|'oldest' };
@@ -123,9 +115,9 @@ export function filteredWork<T extends Searchable>(work:T[], f:Filters):T[] {
 }
 
 // Keep the complete source for progress counts and for reopening finished work.
-export function visibleProjects<T extends {finished?:boolean; tasks: {entry: Entry; depth:number}[]}>(projects:T[], showCompleted:boolean) {
+export function visibleProjects<T extends {tasks: {entry: Entry; depth:number}[]}>(projects:T[], showCompleted:boolean) {
  if (showCompleted) return projects;
  return projects.map(project => ({
   ...project, tasks:project.tasks.filter(task => task.entry.status !== 'Completed')
- })).filter(project => project.tasks.length > 0 || project.finished === false);
+ })).filter(project => project.tasks.length > 0);
 }

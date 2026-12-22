@@ -27,7 +27,6 @@ export type CommitResult = {
 export type WorkCommit = {
  id: string;
  startingEnterId: number;
- completedOn?: string;
  name?: string;
  timing: WorkTiming;
  results: CommitResult[];

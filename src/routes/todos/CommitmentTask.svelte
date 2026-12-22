@@ -14,8 +14,6 @@
  export let anchor: string;
  export let persist: (edit:TaskEdit) => Promise<void>;
  export let busy: boolean;
- export let isRoot: boolean;
- export let ready: boolean;
 
  let dialog: HTMLDialogElement;
  let input: HTMLTextAreaElement;
@@ -112,13 +110,11 @@
   </div>
  </div>
  <SubtaskPhotos {entry} readonly={done} persist={photo => persist({kind:'photo',photo})}/>
- {#if !isRoot || ready || done}
  <div class="finish">
   {#if actionError}<p class="alert" role="alert">{actionError}</p>{/if}
   {#if dirty && !done}<span class="fine">Completing this task will also save your notes.</span>{/if}
-  <button class="button action" type="button" disabled={busy} on:click={toggle}>{done ? 'Reopen work' : isRoot ? 'Complete Work Set' : 'Complete'}</button>
+  <button class="button action" type="button" disabled={busy} on:click={toggle}>{done ? 'Reopen work' : 'Complete'}</button>
  </div>
- {/if}
 </section>
 
 <dialog class="modal" bind:this={dialog} aria-labelledby={anchor+'-title'} on:cancel={e=>{if(busy)e.preventDefault();}}>
