@@ -111,3 +111,11 @@ export function filteredWork<T extends Searchable>(work:T[], f:Filters):T[] {
    : f.sort === 'newest' ? b.created.localeCompare(a.created) : a.created.localeCompare(b.created))
    || a.title.localeCompare(b.title));
 }
+
+// Keep the complete source for progress counts and for reopening finished work.
+export function visibleProjects<T extends {tasks: {entry: Entry; depth:number}[]}>(projects:T[], showCompleted:boolean) {
+ if (showCompleted) return projects;
+ return projects.map(project => ({
+  ...project, tasks:project.tasks.filter(task => task.entry.status !== 'Completed')
+ })).filter(project => project.tasks.length > 0);
+}

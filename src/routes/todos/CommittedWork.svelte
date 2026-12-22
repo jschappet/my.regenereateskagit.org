@@ -7,7 +7,7 @@
  import { formatEffort } from '../enter/task/effort';
  import { dateLabel, enterName, taskUrl, storyUrl } from '../enter/task/tasks';
  import CommitmentTask from './CommitmentTask.svelte';
- import { committedTasks, filteredWork, defaultFilters, updateTask, type TaskEdit } from './commitments';
+ import { visibleProjects, committedTasks, filteredWork, defaultFilters, updateTask, type TaskEdit } from './commitments';
 
  export let documents: Draft[];
  export let loading: boolean;
@@ -49,13 +49,31 @@
  }
  $: ({workSets,unavailable} = collectWork(documents,userId));
  $: allTasks = workSets.flatMap(w => w.tasks);
- $: shown = filteredWork(workSets,filters);
+ let showCompleted = false;
+ let expanded = new Set<string>();
+ $: visibleSets = visibleProjects(workSets,showCompleted);
+ $: shown = filteredWork(visibleSets,filters);
 
- async function jump(id:string) {
+ function toggleWork(id:string) {
+  if (expanded.has(id)) expanded.delete(id);
+  else expanded.add(id);
+  expanded = new Set(expanded);
+ }
+
+ function toggleCompleted() {
+  showCompleted = !showCompleted;
+  if (showCompleted) {
+   const withCompleted = workSets.filter(w => w.tasks.some(t => t.entry.status === 'Completed'));
+   expanded = new Set([...expanded,...withCompleted.map(w => w.id)]);
+  }
+ }
+
+ async function jump(id:string, projectId = id) {
+  expanded = new Set([...expanded,projectId]);
   if (!document.getElementById(id)) {
    filters = defaultFilters();
-   await tick();
   }
+  await tick();
   const target = document.getElementById(id);
   target?.scrollIntoView({block:'start'});
   target?.animate([{outline:'2px solid #2b513e'},{outline:'2px solid transparent'}],1200);
@@ -88,15 +106,22 @@
    <div class="row spread"><strong class="eyebrow">My commitments</strong>
     <span>{allTasks.filter(t => t.entry.status === 'Completed').length} of {allTasks.length} tasks complete</span>
    </div>
+   <div class="row options">
+    <button on:click={()=>expanded=new Set(visibleSets.map(w=>w.id))} disabled={!visibleSets.some(w=>!expanded.has(w.id))}>Expand all</button>
+    <button on:click={()=>expanded=new Set()} disabled={!visibleSets.some(w=>expanded.has(w.id))}>Collapse all</button>
+    <button aria-pressed={showCompleted} on:click={toggleCompleted}>{showCompleted?'✓ ':''}Display completed tasks</button>
+   </div>
    <div class="outline">
-    {#each workSets as work (work.id)}
+    {#each visibleSets as work (work.id)}
      <div>
       <button class="treehead" on:click={() => jump(work.id)}>● {work.title}</button>
+      {#if expanded.has(work.id)}
       {#each work.tasks as {entry,depth}}
        <div class="twig" style:margin-left={8+Math.min(depth,5)*14+'px'}>
-        <button on:click={() => jump(work.id+'-'+entry.id)}>{entry.status==='Completed'?'✓ ':''}{enterName(entry)}</button>
+        <button on:click={() => jump(work.id+'-'+entry.id,work.id)}>{entry.status==='Completed'?'✓ ':''}{enterName(entry)}</button>
        </div>
       {/each}
+      {/if}
      </div>
     {/each}
    </div>
@@ -107,15 +132,15 @@
     <input type="search" placeholder="Find a project" aria-label="Search by keyword" bind:value={filters.query}/>
    </label>
    <select aria-label="Filter by tag" bind:value={filters.tag}><option value="">All tags</option>
-    {#each distinct(workSets.flatMap(w => w.tags)) as tag}<option>{tag}</option>{/each}
+    {#each distinct(visibleSets.flatMap(w => w.tags)) as tag}<option>{tag}</option>{/each}
    </select>
    <select aria-label="Filter by location" bind:value={filters.location}><option value="">All locations</option>
-    {#each distinct(workSets.flatMap(w => w.locations)) as location}<option>{location}</option>{/each}
+    {#each distinct(visibleSets.flatMap(w => w.locations)) as location}<option>{location}</option>{/each}
    </select>
    <select aria-label="Sort projects" bind:value={filters.sort}><option value="due">Due first</option><option value="newest">Newest first</option><option value="oldest">Oldest first</option></select>
   </div>
   <div class="row spread">
-   <span class="eyebrow" aria-live="polite">{shown.length} of {workSets.length} {workSets.length===1?'project':'projects'}</span>
+   <span class="eyebrow" aria-live="polite">{shown.length} of {visibleSets.length} {visibleSets.length===1?'project':'projects'}</span>
    {#if filters.query || filters.tag || filters.location || filters.from || filters.to}
     <button class="plain" on:click={()=>filters=defaultFilters()}>Clear filters</button>
    {/if}
@@ -131,15 +156,21 @@
     <div class="projecthead">
      <div>
       <div class="eyebrow">{[...work.locations,...work.tags].join(' · ') || work.draft.title}</div>
-      <h2>{work.title}</h2>
+      <h2><button class="disclosure" aria-expanded={expanded.has(work.id)} on:click={()=>toggleWork(work.id)}>
+       <span aria-hidden="true">{expanded.has(work.id)?'▾':'▸'}</span>{work.title}
+       <small>{work.tasks.length} {work.tasks.length===1?'task':'tasks'}</small>
+      </button></h2>
+      {#if expanded.has(work.id)}
       <p>{work.root.notes || work.draft.title}</p>
       {#if work.draft.meta?.onboarding}<a href={taskUrl(workspace,work.root.id)}>Original instructions</a>{/if}
+      {/if}
      </div>
      <div class="facts">
       <div><span class="eyebrow">Est. effort</span><strong>{estimate == null?'Unspecified':formatEffort(estimate)}</strong></div>
       <div><span class="eyebrow">Due</span><strong>{work.due?dateLabel(work.due):'No date'}</strong></div>
      </div>
     </div>
+    {#if expanded.has(work.id)}
     <div class="row spread story">
      <span>{work.commit.storyTitle || 'One story for this Work Set'}</span>
      <a class="main" href={storyUrl(workspace,work.commit.id)+'&from=todos'}>{work.commit.storyTitle || work.commit.storyMarkdown?'Edit':'Draft'} Work Set story</a>
@@ -147,9 +178,14 @@
     {#each work.tasks as {entry} (entry.id)}
      <CommitmentTask {entry} anchor={work.id+'-'+entry.id} {busy} persist={edit=>persist(work,entry.id,edit)}/>
     {/each}
+    {/if}
    </article>
   {:else}
-   <p>No projects match these filters.</p>
+   {#if !visibleSets.length}
+    <p role="status">All tasks are complete. Select “Display completed tasks” to review or reopen them.</p>
+   {:else}
+    <p>No projects match these filters.</p>
+   {/if}
   {/each}
  {:else if loading}
   <p role="status">Loading committed work…</p>
@@ -232,4 +268,11 @@
   .todos .projecthead h2{font-size:23px}
  }
  @media(pointer:coarse){.todos button,.todos .outline button{min-height:44px}.todos input,.todos select{font-size:16px}}
+ .todos .options{margin-top:10px;gap:6px}
+ .todos .options button{font-size:12px;padding:7px 10px}
+ .todos .options button[aria-pressed=true]{background:var(--brand);color:var(--on)}
+ .todos .options button:disabled{opacity:.5;cursor:default}
+ .todos .projecthead button.disclosure{background:none;border:0;padding:0;text-align:left;font:inherit;letter-spacing:inherit;justify-content:flex-start;flex-wrap:wrap}
+ .disclosure span{color:var(--brand);font-size:18px}
+ .disclosure small{font:500 12px/1.4 system-ui;letter-spacing:0;color:var(--soft)}
 </style>

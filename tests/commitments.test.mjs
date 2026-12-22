@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {committedTasks, defaultFilters, filteredWork, updateTask} from '../src/routes/todos/commitments.ts';
+import {visibleProjects, committedTasks, defaultFilters, filteredWork, updateTask} from '../src/routes/todos/commitments.ts';
 
 const entries = [
  {id:1,parentId:null,status:'In Progress'},
@@ -66,4 +66,13 @@ test('project filters combine keyword, tag, location and inclusive dates without
  assert.deepEqual(filteredWork(work,{...f,tag:'Other'}),[]);
  assert.deepEqual(filteredWork(work,{...f,location:'Skagit'}),[a]);
  assert.deepEqual(work,[a,b]);
+});
+
+test('hide completed tasks and finished Work Sets without changing progress or losing reopen access',()=>{
+ const active = {entry:entries[0],depth:0};
+ const done = {entry:{...entries[2],status:'Completed'},depth:1};
+ const projects = [{tasks:[active,done]},{tasks:[done]}];
+ assert.deepEqual(visibleProjects(projects,false),[{tasks:[active]}]);
+ assert.deepEqual(visibleProjects(projects,true),[{tasks:[active,done]},{tasks:[done]}]);
+ assert.deepEqual(visibleProjects([projects[1]],false),[]);
 });
