@@ -36,7 +36,7 @@
  function workspacePhase(url: URL) {
   const path = url.pathname.replace(/\/$/, '');
   if (path === '/enter') return 'dreaming';
-  if (['/todos', '/enter/do', '/enter/task', '/enter/commit'].includes(path)) return 'doing';
+  if (['/todos', '/todos/task', '/enter/do', '/enter/task', '/enter/commit'].includes(path)) return 'doing';
   if (path === '/experiments' && !url.searchParams.get('id')) return 'mapping';
   return undefined;
  }

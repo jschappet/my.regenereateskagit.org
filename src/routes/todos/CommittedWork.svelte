@@ -1,4 +1,6 @@
 <script lang="ts">
+ import { getContext } from 'svelte';
+ import type { Writable } from 'svelte/store';
  import { page } from '$app/stores';
  import type { Draft } from '$lib/types';
  import { locationLabel } from '$lib/enter-location.mjs';
@@ -14,7 +16,10 @@
  export let loading: boolean;
  export let userId: number | undefined;
 
- let filters = defaultFilters();
+ export let taskPage = false;
+ const view = getContext<Writable<{
+  filters: ReturnType<typeof defaultFilters>; expanded: Set<string>; showCompleted: boolean; filtersOpen: boolean
+ }>>('todo-view');
  let dates: HTMLDialogElement;
  let range = defaultFilters();
  let busy = false;
@@ -52,23 +57,24 @@
  $: allTasks = workSets.flatMap(w => w.tasks);
  $: completedCount = allTasks.filter(t => t.entry.status === 'Completed').length;
  $: allComplete = !loading && !unavailable && allTasks.length > 0 && completedCount === allTasks.length;
- let showCompleted = false;
- let expanded = new Set<string>();
- $: visibleSets = visibleProjects(workSets,showCompleted);
- $: shown = filteredWork(visibleSets,filters);
+ $: visibleSets = visibleProjects(workSets,$view.showCompleted);
+ $: shown = filteredWork(visibleSets,$view.filters);
 
- let filtersOpen = false;
 
  function toggleCompleted() {
-  showCompleted = !showCompleted;
-  if (showCompleted) {
+  $view.showCompleted = !$view.showCompleted;
+  if ($view.showCompleted) {
    const withCompleted = workSets.filter(w => w.tasks.some(t => t.entry.status === 'Completed'));
-   expanded = new Set([...expanded,...withCompleted.map(w => w.id)]);
+   $view.expanded = new Set([...$view.expanded,...withCompleted.map(w => w.id)]);
   }
  }
 
  function workHref(id:string) {
   return '/todos/?work='+encodeURIComponent(id);
+ }
+
+ function subtaskHref(id:string, task:number) {
+  return '/todos/task/?'+new URLSearchParams({work:id,task:String(task)});
  }
 
  $: selectedId = $page.url.searchParams.get('work');
@@ -87,8 +93,12 @@
  }
 </script>
 
+<svelte:head>
+ <title>{focusedTask ? enterName(focusedTask.entry) + ' · Subtask' : taskPage ? 'Subtask' : selected?.title ?? 'Todo List'} · Regenerate Skagit</title>
+</svelte:head>
+
 <div class="todos">
- {#if selectedId !== null}
+ {#if taskPage || selectedId !== null}
   <nav class="row back" aria-label="Todo navigation">
    <a href="/todos/">← My commitments</a>
    {#if selected && taskId !== null}
@@ -117,7 +127,9 @@
    <a class="main" href="/enter/">Find your next task in Idea Trees →</a>
   </section>
  {/if}
- {#if selectedId !== null && !selected}
+ {#if taskPage && (!selectedId || !taskId)}
+  <p role="status">Choose a subtask from My commitments.</p>
+ {:else if selectedId !== null && !selected}
   <p role="status">{loading?'Loading Work Set…':'This Work Set is unavailable.'}</p>
  {:else if selected && taskId !== null}
   {#if focusedTask}
@@ -138,33 +150,33 @@
     <span>{completedCount} of {allTasks.length} tasks complete</span>
    </div>
    <div class="row options">
-    <button aria-expanded={filtersOpen} on:click={()=>filtersOpen=!filtersOpen}>Search &amp; filters{shown.length!==visibleSets.length?" ("+shown.length+")":""}</button>
-    <button on:click={()=>expanded=new Set(visibleSets.map(w=>w.id))} disabled={!visibleSets.some(w=>!expanded.has(w.id))}>Expand all</button>
-    <button on:click={()=>expanded=new Set()} disabled={!visibleSets.some(w=>expanded.has(w.id))}>Collapse all</button>
-    <button aria-pressed={showCompleted} on:click={toggleCompleted}>{showCompleted?'✓ ':''}Display completed tasks</button>
+    <button aria-expanded={$view.filtersOpen} on:click={()=>$view.filtersOpen=!$view.filtersOpen}>Search &amp; filters{shown.length!==visibleSets.length?" ("+shown.length+")":""}</button>
+    <button on:click={()=>$view.expanded=new Set(visibleSets.map(w=>w.id))} disabled={!visibleSets.some(w=>!$view.expanded.has(w.id))}>Expand all</button>
+    <button on:click={()=>$view.expanded=new Set()} disabled={!visibleSets.some(w=>$view.expanded.has(w.id))}>Collapse all</button>
+    <button aria-pressed={$view.showCompleted} on:click={toggleCompleted}>{$view.showCompleted?'✓ ':''}Display completed tasks</button>
    </div>
-   {#if filtersOpen}
+   {#if $view.filtersOpen}
   <div class="tools">
    <label class="search">
     <svg width="16" height="16" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6"/></svg>
-    <input type="search" placeholder="Find a Work Set" aria-label="Search by keyword" bind:value={filters.query}/>
+    <input type="search" placeholder="Find a Work Set" aria-label="Search by keyword" bind:value={$view.filters.query}/>
    </label>
-   <select aria-label="Filter by tag" bind:value={filters.tag}><option value="">All tags</option>
+   <select aria-label="Filter by tag" bind:value={$view.filters.tag}><option value="">All tags</option>
     {#each distinct(visibleSets.flatMap(w => w.tags)) as tag}<option>{tag}</option>{/each}
    </select>
-   <select aria-label="Filter by location" bind:value={filters.location}><option value="">All locations</option>
+   <select aria-label="Filter by location" bind:value={$view.filters.location}><option value="">All locations</option>
     {#each distinct(visibleSets.flatMap(w => w.locations)) as location}<option>{location}</option>{/each}
    </select>
-   <select aria-label="Sort Work Sets" bind:value={filters.sort}><option value="due">Due first</option><option value="newest">Newest first</option><option value="oldest">Oldest first</option></select>
+   <select aria-label="Sort Work Sets" bind:value={$view.filters.sort}><option value="due">Due first</option><option value="newest">Newest first</option><option value="oldest">Oldest first</option></select>
   </div>
   <div class="row spread">
    <span class="eyebrow" aria-live="polite">{shown.length} of {visibleSets.length} {visibleSets.length===1?'Work Set':'Work Sets'}</span>
-   {#if filters.query || filters.tag || filters.location || filters.from || filters.to}
-    <button class="plain" on:click={()=>filters=defaultFilters()}>Clear filters</button>
+   {#if $view.filters.query || $view.filters.tag || $view.filters.location || $view.filters.from || $view.filters.to}
+    <button class="plain" on:click={()=>$view.filters=defaultFilters()}>Clear filters</button>
    {/if}
-   <button class="plain" on:click={()=>{range={...filters};dates.showModal()}}>
+   <button class="plain" on:click={()=>{range={...$view.filters};dates.showModal()}}>
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M7 2v6M17 2v6"/></svg>
-    {filters.from || filters.to ? (filters.field==='due'?'Due':'Created')+' · '+(filters.from||'Any')+' – '+(filters.to||'Any') : 'Filter dates'}
+    {$view.filters.from || $view.filters.to ? ($view.filters.field==='due'?'Due':'Created')+' · '+($view.filters.from||'Any')+' – '+($view.filters.to||'Any') : 'Filter dates'}
    </button>
   </div>
    {/if}
@@ -172,10 +184,10 @@
     {#each shown as work (work.id)}
      <div>
       <a class="treehead" href={workHref(work.id)}>● {work.title}</a>
-      {#if expanded.has(work.id)}
+      {#if $view.expanded.has(work.id)}
       {#each work.tasks as {entry,depth}}
        <div class="twig" style:margin-left={8+Math.min(depth,5)*14+'px'}>
-        <a href={workHref(work.id)+'&task='+entry.id}>{entry.status==='Completed'?'✓ ':''}{enterName(entry)}</a>
+        <a href={subtaskHref(work.id,entry.id)}>{entry.status==='Completed'?'✓ ':''}{enterName(entry)}</a>
        </div>
       {/each}
       {/if}
@@ -184,7 +196,7 @@
    </div>
    {#if visibleSets.length && !shown.length}
     <p role="status">No Work Sets match these filters.</p>
-    {#if !filtersOpen}<button on:click={()=>filters=defaultFilters()}>Clear filters</button>{/if}
+    {#if !$view.filtersOpen}<button on:click={()=>$view.filters=defaultFilters()}>Clear filters</button>{/if}
    {/if}
   </section>
   {:else}
@@ -210,11 +222,11 @@
     </div>
     {#if work.tasks.some(t => t.entry.status === 'Completed')}
      <div class="row task-options">
-      <button aria-pressed={showCompleted} on:click={()=>showCompleted=!showCompleted}>{showCompleted?'✓ ':''}Display completed tasks</button>
+      <button aria-pressed={$view.showCompleted} on:click={()=>$view.showCompleted=!$view.showCompleted}>{$view.showCompleted?'✓ ':''}Display completed tasks</button>
      </div>
     {/if}
-     {#each work.tasks.filter(t=>showCompleted || t.entry.status !== 'Completed') as {entry} (entry.id)}
-      <a class="task-link" href={workHref(work.id)+'&task='+entry.id}>
+     {#each work.tasks.filter(t=>$view.showCompleted || t.entry.status !== 'Completed') as {entry} (entry.id)}
+      <a class="task-link" href={subtaskHref(work.id,entry.id)}>
        <span>{enterName(entry)}</span>
        <span class="task-status"><EnterStatusBadge status={entry.status}/><span aria-hidden="true">›</span></span>
       </a>
@@ -229,7 +241,7 @@
   <p>No committed work yet. Choose work in your <a href="/enter/">Idea Trees</a>.</p>
  {/if}
  <dialog bind:this={dates} aria-label="Filter dates">
-  <form on:submit|preventDefault={()=>{filters={...range};dates.close()}}>
+  <form on:submit|preventDefault={()=>{$view.filters={...range};dates.close()}}>
    <h2>Filter dates</h2>
    <label>Date field<select bind:value={range.field}><option value="due">Due date</option><option value="created">Date created</option></select></label>
    <label>From<input type="date" bind:value={range.from} max={range.to || undefined}/></label>

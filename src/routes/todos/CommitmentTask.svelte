@@ -72,9 +72,9 @@
 
 <section class="sub" id={anchor} aria-labelledby={anchor+'-name'}>
  <div class="row between wrap">
-  <h3 id={anchor+'-name'}>{enterName(entry)}
+  <h1 id={anchor+'-name'}>{enterName(entry)}
    {#if done}<span>✓ Completed</span>{:else if entry.status==='Pending'}<span>Postponed</span>{/if}
-  </h3>
+  </h1>
  </div>
  <form class="research" on:submit|preventDefault={saveNotes}>
   <div class="row between wrap">
@@ -141,8 +141,8 @@
 
 <style>
  .sub { padding:15px 20px 17px; border-top:1px solid #d9ded2; scroll-margin-top:6rem; }
- h3 { font:600 20px/1.45 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; letter-spacing:0; margin:0; }
- h3 span { color:#57685c; font-size:12px; font-weight:500; margin-left:6px; }
+ h1 { font:normal clamp(26px,4cqw,36px)/1.2 var(--serif); letter-spacing:0; margin:0; }
+ h1 span { color:#57685c; font-size:12px; font-weight:500; margin-left:6px; }
  .controls,.prompts {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
  .controls {margin-top:11px}
  .prompts {gap:6px}
