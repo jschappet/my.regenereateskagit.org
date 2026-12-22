@@ -29,7 +29,9 @@
   <h1>Draft Story</h1>
   <p role="status">Loading story…</p>
  {:then result}
-  {#if $page.url.searchParams.get('from') === 'todos'}
+  {#if $page.url.searchParams.get('from') === 'workset'}
+   <a class="text-link" href={'/todos/?work='+encodeURIComponent('work-'+result.draft.revision.document_id+'-'+result.commit.id)}>← Back to Work Set</a>
+  {:else if $page.url.searchParams.get('from') === 'todos'}
    <a class="text-link" href={`/todos/#work-${result.draft.revision.document_id}-${result.commit.id}`}>← Back to Todo List</a>
   {:else}
   <a class="text-link" href={result.taskBack ?? workspaceUrl(result.draft.revision.document_id)}>{result.taskBack ? 'Back to Task' : 'Back to Idea Tree'}</a>

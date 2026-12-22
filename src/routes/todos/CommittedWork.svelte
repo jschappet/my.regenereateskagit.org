@@ -1,5 +1,5 @@
 <script lang="ts">
- import { tick } from 'svelte';
+ import { page } from '$app/stores';
  import type { Draft } from '$lib/types';
  import { locationLabel } from '$lib/enter-location.mjs';
  import { washingtonDate } from '$lib/timesheet.mjs';
@@ -68,16 +68,16 @@
   }
  }
 
- async function jump(id:string, projectId = id) {
-  expanded = new Set([...expanded,projectId]);
-  if (!document.getElementById(id)) {
-   filters = defaultFilters();
-  }
-  await tick();
-  const target = document.getElementById(id);
-  target?.scrollIntoView({block:'start'});
-  target?.animate([{outline:'2px solid #2b513e'},{outline:'2px solid transparent'}],1200);
+ function workHref(id:string) {
+  return '/todos/?work='+encodeURIComponent(id);
  }
+
+ $: selectedId = $page.url.searchParams.get('work');
+ $: taskId = $page.url.searchParams.get('task');
+ $: viewTasks = $page.url.searchParams.has('tasks');
+ $: selected = workSets.find(work => work.id === selectedId);
+ $: focusedTask = selected?.tasks.find(t => String(t.entry.id) === taskId);
+ $: cards = selected ? [selected] : shown;
 
  async function persist(work:Project,id:number,edit:TaskEdit) {
   if (busy) throw new Error('Please wait for the current change to save.');
@@ -90,6 +90,14 @@
 </script>
 
 <div class="todos">
+ {#if selectedId !== null}
+  <nav class="row back" aria-label="Todo navigation">
+   <a href="/todos/">← My commitments</a>
+   {#if selected && taskId !== null}
+    <a href={workHref(selected.id)+'&tasks=1'}>← {selected.title}</a>
+   {/if}
+  </nav>
+ {:else}
  <div class="hero">
   <div><h1>Todo List</h1><p>These are yours now. Here's what you are taking action on in Skagit. Please take action, and tell the story as you go.</p></div>
   <svg class="land" viewBox="0 0 300 108" aria-hidden="true">
@@ -100,8 +108,24 @@
    <g fill="currentColor"><defs><path id="rt-pine" d="M0 0L-4 12H-2L-7 22H-4L-9 32H-1V38H1V32H9L4 22H7L2 12H4Z"/></defs><use href="#rt-pine" x="33" y="39"/><use href="#rt-pine" transform="translate(48 49) scale(.72)"/><use href="#rt-pine" x="269" y="38"/><use href="#rt-pine" transform="translate(250 49) scale(.72)"/><use href="#rt-pine" transform="translate(284 46) scale(.8)"/></g>
   </svg>
  </div>
+ {/if}
  {#if unavailable}<p class="alert" role="alert">Couldn’t load committed work from {unavailable} {unavailable === 1 ? 'workspace' : 'workspaces'}.</p>{/if}
- {#if workSets.length}
+ {#if selectedId !== null && !selected}
+  <p role="status">{loading?'Loading Work Set…':'This Work Set is unavailable.'}</p>
+ {:else if selected && taskId !== null}
+  {#if focusedTask}
+   {@const work = selected}
+   {@const entry = focusedTask.entry}
+   {#key selected.id+'-'+entry.id}
+    <article class="project single">
+     <CommitmentTask {entry} anchor={selected.id+'-'+entry.id} {busy} persist={edit=>persist(work,entry.id,edit)}/>
+    </article>
+   {/key}
+  {:else}
+   <p role="status">This task is unavailable.</p>
+  {/if}
+ {:else if workSets.length}
+  {#if !selected}
   <section class="index" aria-label="My commitments">
    <div class="row spread"><strong class="eyebrow">My commitments</strong>
     <span>{allTasks.filter(t => t.entry.status === 'Completed').length} of {allTasks.length} tasks complete</span>
@@ -114,11 +138,11 @@
    <div class="outline">
     {#each visibleSets as work (work.id)}
      <div>
-      <button class="treehead" on:click={() => jump(work.id)}>● {work.title}</button>
+      <a class="treehead" href={workHref(work.id)}>● {work.title}</a>
       {#if expanded.has(work.id)}
       {#each work.tasks as {entry,depth}}
        <div class="twig" style:margin-left={8+Math.min(depth,5)*14+'px'}>
-        <button on:click={() => jump(work.id+'-'+entry.id,work.id)}>{entry.status==='Completed'?'✓ ':''}{enterName(entry)}</button>
+        <a href={workHref(work.id)+'&task='+entry.id}>{entry.status==='Completed'?'✓ ':''}{enterName(entry)}</a>
        </div>
       {/each}
       {/if}
@@ -149,18 +173,23 @@
     {filters.from || filters.to ? (filters.field==='due'?'Due':'Created')+' · '+(filters.from||'Any')+' – '+(filters.to||'Any') : 'Filter dates'}
    </button>
   </div>
-  {#each shown as work (work.id)}
+  {/if}
+  {#each cards as work (work.id)}
    {@const estimate = work.commit.timing?.estimatedMinutes}
    {@const workspace = work.draft.revision.document_id}
    <article class="project" id={work.id}>
     <div class="projecthead">
      <div>
       <div class="eyebrow">{[...work.locations,...work.tags].join(' · ') || work.draft.title}</div>
-      <h2><button class="disclosure" aria-expanded={expanded.has(work.id)} on:click={()=>toggleWork(work.id)}>
-       <span aria-hidden="true">{expanded.has(work.id)?'▾':'▸'}</span>{work.title}
-       <small>{work.tasks.length} {work.tasks.length===1?'task':'tasks'}</small>
-      </button></h2>
-      {#if expanded.has(work.id)}
+      {#if selected}
+       <h1>{work.title}</h1>
+      {:else}
+       <h2><a href={workHref(work.id)}>{work.title}</a></h2>
+       <button class="disclosure" aria-expanded={expanded.has(work.id)} on:click={()=>toggleWork(work.id)}>
+        {expanded.has(work.id)?'Hide':'Show'} {work.tasks.length} {work.tasks.length===1?'task':'tasks'}
+       </button>
+      {/if}
+      {#if selected || expanded.has(work.id)}
       <p>{work.root.notes || work.draft.title}</p>
       {#if work.draft.meta?.onboarding}<a href={taskUrl(workspace,work.root.id)}>Original instructions</a>{/if}
       {/if}
@@ -170,14 +199,28 @@
       <div><span class="eyebrow">Due</span><strong>{work.due?dateLabel(work.due):'No date'}</strong></div>
      </div>
     </div>
-    {#if expanded.has(work.id)}
+    {#if selected || expanded.has(work.id)}
     <div class="row spread story">
      <span>{work.commit.storyTitle || 'One story for this Work Set'}</span>
-     <a class="main" href={storyUrl(workspace,work.commit.id)+'&from=todos'}>{work.commit.storyTitle || work.commit.storyMarkdown?'Edit':'Draft'} Work Set story</a>
+     <a class="main" href={storyUrl(workspace,work.commit.id)+(selected?'&from=workset':'&from=todos')}>{work.commit.storyTitle || work.commit.storyMarkdown?'Edit':'Draft'} Work Set story</a>
     </div>
-    {#each work.tasks as {entry} (entry.id)}
-     <CommitmentTask {entry} anchor={work.id+'-'+entry.id} {busy} persist={edit=>persist(work,entry.id,edit)}/>
-    {/each}
+    {#if selected}
+     <div class="row task-options">
+      <a class="main" href={workHref(work.id)+(viewTasks?'':'&tasks=1')}>{viewTasks?'Hide tasks':'View tasks'}</a>
+      {#if viewTasks && work.tasks.some(t => t.entry.status === 'Completed')}
+       <button aria-pressed={showCompleted} on:click={()=>showCompleted=!showCompleted}>{showCompleted?'✓ ':''}Display completed tasks</button>
+      {/if}
+     </div>
+    {/if}
+    {#if !selected || viewTasks}
+     {#each work.tasks.filter(t=>showCompleted || t.entry.status !== 'Completed') as {entry} (entry.id)}
+      <a class="task-link" href={workHref(work.id)+'&task='+entry.id}>
+       <span>{entry.status==='Completed'?'✓ ':''}{enterName(entry)}</span><span aria-hidden="true">›</span>
+      </a>
+     {:else}
+      <p class="task-options">All tasks are complete.</p>
+     {/each}
+    {/if}
     {/if}
    </article>
   {:else}
@@ -221,8 +264,8 @@
 .todos .eyebrow{font-size:10.5px;line-height:1.5;text-transform:uppercase;letter-spacing:1.4px;font-weight:650;color:var(--soft)}
 .todos .index{padding:15px 20px 17px;background:var(--pale);border-radius:12px}
 .todos .outline{display:grid;grid-template-columns:1fr 1fr;gap:10px 24px;margin-top:7px}
-.todos .outline button{background:none;border:0;display:flex;text-align:left;justify-content:flex-start;padding:3px 0;font-size:13px}
-.todos .outline button:hover{text-decoration:underline;text-underline-offset:3px}
+.todos .outline a{align-items:center;color:inherit;text-decoration:none;background:none;border:0;display:flex;text-align:left;justify-content:flex-start;padding:3px 0;font-size:13px}
+.todos .outline a:hover{text-decoration:underline;text-underline-offset:3px}
 .todos .outline .treehead{font-weight:650;font-size:14px;gap:8px}
 .todos .twig{position:relative;margin-left:8px;padding-left:18px}
 .todos .twig:before{content:"";position:absolute;left:0;top:0;height:100%;width:14px;border-left:1px solid var(--soft)}
@@ -267,12 +310,18 @@
   .todos .story{padding:0 14px 14px}
   .todos .projecthead h2{font-size:23px}
  }
- @media(pointer:coarse){.todos button,.todos .outline button{min-height:44px}.todos input,.todos select{font-size:16px}}
+ @media(pointer:coarse){.todos button,.todos .outline a{min-height:44px}.todos input,.todos select{font-size:16px}}
  .todos .options{margin-top:10px;gap:6px}
  .todos .options button{font-size:12px;padding:7px 10px}
  .todos .options button[aria-pressed=true]{background:var(--brand);color:var(--on)}
  .todos .options button:disabled{opacity:.5;cursor:default}
- .todos .projecthead button.disclosure{background:none;border:0;padding:0;text-align:left;font:inherit;letter-spacing:inherit;justify-content:flex-start;flex-wrap:wrap}
- .disclosure span{color:var(--brand);font-size:18px}
- .disclosure small{font:500 12px/1.4 system-ui;letter-spacing:0;color:var(--soft)}
+ .todos .back{padding:18px 0 4px;gap:16px}
+ .back a,.projecthead h2 a,.task-link{color:var(--brand);text-decoration:none}
+ .back a:hover,.projecthead h2 a:hover,.task-link:hover{text-decoration:underline}
+ .todos .projecthead .disclosure{padding:5px 0;border:0;background:none;color:var(--soft)}
+ .todos .task-options{padding:0 20px 16px}
+ .todos .task-options button[aria-pressed=true]{background:var(--pale)}
+ .task-link{display:flex;align-items:center;justify-content:space-between;gap:12px;border-top:1px solid var(--edge);padding:14px 20px;font-weight:600}
+ .task-link:hover{background:var(--pale)}
+ .single{overflow:hidden}
 </style>
