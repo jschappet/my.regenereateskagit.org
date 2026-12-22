@@ -6,6 +6,7 @@
  import { getVisibleEntries, readWorkspaceTree, saveWorkspace, workspaceType, workSetName } from '../enter/workspaces';
  import { formatEffort } from '../enter/task/effort';
  import { dateLabel, enterName, taskUrl, storyUrl } from '../enter/task/tasks';
+ import EnterStatusBadge from '../enter/EnterStatusBadge.svelte';
  import CommitmentTask from './CommitmentTask.svelte';
  import { visibleProjects, committedTasks, filteredWork, defaultFilters, updateTask, type TaskEdit } from './commitments';
 
@@ -72,7 +73,6 @@
 
  $: selectedId = $page.url.searchParams.get('work');
  $: taskId = $page.url.searchParams.get('task');
- $: viewTasks = $page.url.searchParams.get('tasks') !== '0';
  $: selected = workSets.find(work => work.id === selectedId);
  $: focusedTask = selected?.tasks.find(t => String(t.entry.id) === taskId);
 
@@ -208,21 +208,19 @@
      <span>{work.commit.storyTitle || 'One story for this Work Set'}</span>
      <a class="main" href={storyUrl(workspace,work.commit.id)+'&from=workset'}>{work.commit.storyTitle || work.commit.storyMarkdown?'Edit':'Draft'} Work Set story</a>
     </div>
+    {#if work.tasks.some(t => t.entry.status === 'Completed')}
      <div class="row task-options">
-      <a class="main" href={workHref(work.id)+(viewTasks?'&tasks=0':'')}>{viewTasks?'Hide tasks':'View tasks'}</a>
-      {#if viewTasks && work.tasks.some(t => t.entry.status === 'Completed')}
-       <button aria-pressed={showCompleted} on:click={()=>showCompleted=!showCompleted}>{showCompleted?'✓ ':''}Display completed tasks</button>
-      {/if}
+      <button aria-pressed={showCompleted} on:click={()=>showCompleted=!showCompleted}>{showCompleted?'✓ ':''}Display completed tasks</button>
      </div>
-    {#if viewTasks}
+    {/if}
      {#each work.tasks.filter(t=>showCompleted || t.entry.status !== 'Completed') as {entry} (entry.id)}
       <a class="task-link" href={workHref(work.id)+'&task='+entry.id}>
-       <span>{entry.status==='Completed'?'✓ ':''}{enterName(entry)}</span><span aria-hidden="true">›</span>
+       <span>{enterName(entry)}</span>
+       <span class="task-status"><EnterStatusBadge status={entry.status}/><span aria-hidden="true">›</span></span>
       </a>
      {:else}
       <p class="task-options">All tasks are complete.</p>
      {/each}
-    {/if}
    </article>
   {/if}
  {:else if loading}
@@ -314,6 +312,7 @@
  .todos .task-options{padding:0 20px 16px}
  .todos .task-options button[aria-pressed=true]{background:var(--pale)}
  .task-link{display:flex;align-items:center;justify-content:space-between;gap:12px;border-top:1px solid var(--edge);padding:14px 20px;font-weight:600}
+ .task-status{display:flex;align-items:center;gap:10px;white-space:nowrap}
  .task-link:hover{background:var(--pale)}
  .single{overflow:hidden}
  .todos .finished{margin:12px 0 18px;padding:20px;background:var(--pale);border-radius:12px;gap:16px}
