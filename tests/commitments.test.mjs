@@ -76,3 +76,12 @@ test('hide completed tasks and finished Work Sets without changing progress or l
  assert.deepEqual(visibleProjects(projects,true),[{tasks:[active,done]},{tasks:[done]}]);
  assert.deepEqual(visibleProjects([projects[1]],false),[]);
 });
+
+test('completing a task saves the current research draft in the same revision',()=>{
+ const completed = change(tree,3,{kind:'status',done:true,date:'2026-12-22',notes:'**Willows**'});
+ assert.equal(completed.entries[2].md_body,'**Willows**');
+ assert.equal(completed.entries[2].status,'Completed');
+ const reopened = change(completed,3,{kind:'status',done:false,date:'2026-12-22'});
+ assert.equal(reopened.entries[2].md_body,'**Willows**');
+ assert.equal(reopened.commits[0].storyMarkdown,commit.storyMarkdown);
+});

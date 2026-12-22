@@ -6,7 +6,7 @@ export type TaskEdit =
  | { kind: 'notes'; value: string }
  | { kind: 'reflection'; key: Prompt['label']; value: string }
  | { kind: 'photo'; photo: EnterPhoto }
- | { kind: 'status'; done: boolean; date: string };
+ | { kind: 'status'; done: boolean; date: string; notes?: string };
 
 function editEntry(entry: Entry, edit: Exclude<TaskEdit, {kind:'status'}>): Entry {
  if (edit.kind === 'notes') return { ...entry, md_body: edit.value };
@@ -94,7 +94,9 @@ export function updateTask(tree: WorkspaceTree, visible: Entry[], commitId: stri
   excludedDescendants:edit.done && unfinished.length ? unfinished.map(item => item.id) : undefined
  } : result)};
  return {...tree, commits:commits.map(c => c === owner ? updated : c),
-  entries:tree.entries.map(item => changed.has(item.id) ? {...item,status:edit.done ? 'Completed' : 'In Progress'} : item)};
+  entries:tree.entries.map(item => changed.has(item.id) ? {...item,
+   ...(edit.done && item.id === id && edit.notes !== undefined ? {md_body:edit.notes} : {}),
+   status:edit.done ? 'Completed' : 'In Progress'} : item)};
 }
 
 export type Filters = { query:string; tag:string; location:string; field:'due'|'created'; from:string; to:string; sort:'due'|'newest'|'oldest' };
