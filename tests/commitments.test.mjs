@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {reopenIncompleteParents} from '../src/routes/enter/entry-status.ts';
 import assert from 'node:assert/strict';
 import {visibleProjects, committedTasks, defaultFilters, filteredWork, updateTask} from '../src/routes/todos/commitments.ts';
 
@@ -37,9 +38,20 @@ test('photos, research and responses stay with their task and preserve the Work 
  assert.equal(saved.commits[0],commit);
 });
 
-test('completion respects committed descendants and reopening preserves photos and story',()=>{
+test('completing a nested task leaves its Work Set, children and siblings open after reconciliation',()=>{
+ const source = {...tree,entries:[...entries,{id:5,parentId:1,status:'In Progress'}],
+  commits:[{...commit,results:[1,2,3,5].map(entryId=>({entryId,status:''}))}]};
+ const saved = change(source,2,{kind:'status',done:true,date:'2026-12-22'});
+ const restored = reopenIncompleteParents(saved.entries,saved.entries,undefined,saved.commits);
+ assert.deepEqual(restored.map(e=>e.status),['In Progress','Completed','In Progress','Closed','In Progress']);
+ assert.deepEqual(saved.commits[0].results.map(r=>r.status),['','done','','']);
+ assert.deepEqual(saved.commits[0].results[1].excludedDescendants,[3]);
+ assert.equal(saved.commits[0].storyMarkdown,commit.storyMarkdown);
+});
+
+test('reopening preserves photos and story',()=>{
  const complete = {kind:'status',done:true,date:'2026-12-20'};
- assert.throws(()=>change(tree,1,complete),/subtasks/);
+
  const done = change(tree,3,complete);
  assert.equal(done.commits[0].results[1].completedOn,complete.date);
  assert.throws(()=>change(done,3,{kind:'notes',value:'oops'}),/Reopen/);

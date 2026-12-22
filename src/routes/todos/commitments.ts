@@ -70,10 +70,9 @@ export function updateTask(tree: WorkspaceTree, visible: Entry[], commitId: stri
   children.set(item.parentId,list);
  }
  for (const parent of branch) for (const child of children.get(parent) ?? []) branch.add(child);
+ // Completing one Todo entry leaves its descendants untouched. Record open
+ // descendants so Idea Tree reconciliation won't undo this completion on save.
  const unfinished = visible.filter(item => item.id !== id && branch.has(item.id) && item.status !== 'Completed');
- if (edit.done && unfinished.some(item => item.status !== 'Closed' && commits.findLast(c => c.results.some(r => r.entryId === item.id)) === owner)) {
-  throw new Error('Complete the subtasks in this Work Set first.');
- }
  // Reopening a child also reopens completed ancestors in this Work Set.
  // Keep the result and entry in sync for the story reference and Idea Tree.
  const changed = new Set([id]);
