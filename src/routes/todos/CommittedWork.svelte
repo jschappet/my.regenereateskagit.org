@@ -49,6 +49,8 @@
  }
  $: ({workSets,unavailable} = collectWork(documents,userId));
  $: allTasks = workSets.flatMap(w => w.tasks);
+ $: completedCount = allTasks.filter(t => t.entry.status === 'Completed').length;
+ $: allComplete = !loading && !unavailable && allTasks.length > 0 && completedCount === allTasks.length;
  let showCompleted = false;
  let expanded = new Set<string>();
  $: visibleSets = visibleProjects(workSets,showCompleted);
@@ -106,6 +108,15 @@
  </div>
  {/if}
  {#if unavailable}<p class="alert" role="alert">Couldn’t load committed work from {unavailable} {unavailable === 1 ? 'workspace' : 'workspaces'}.</p>{/if}
+ {#if allComplete}
+  <section class="finished row spread" aria-label="All tasks complete">
+   <div role="status">
+    <h2>Congratulations! You’re all caught up.</h2>
+    <p>You’ve finished every task you committed to. Ready to choose your next one?</p>
+   </div>
+   <a class="main" href="/enter/">Find your next task in Idea Trees →</a>
+  </section>
+ {/if}
  {#if selectedId !== null && !selected}
   <p role="status">{loading?'Loading Work Set…':'This Work Set is unavailable.'}</p>
  {:else if selected && taskId !== null}
@@ -124,7 +135,7 @@
   {#if !selected}
   <section class="index" aria-label="My commitments">
    <div class="row spread"><strong class="eyebrow">My commitments</strong>
-    <span>{allTasks.filter(t => t.entry.status === 'Completed').length} of {allTasks.length} tasks complete</span>
+    <span>{completedCount} of {allTasks.length} tasks complete</span>
    </div>
    <div class="row options">
     <button aria-expanded={filtersOpen} on:click={()=>filtersOpen=!filtersOpen}>Search &amp; filters{shown.length!==visibleSets.length?" ("+shown.length+")":""}</button>
@@ -171,9 +182,7 @@
      </div>
     {/each}
    </div>
-   {#if !visibleSets.length}
-    <p role="status">All tasks are complete. Select “Display completed tasks” to review or reopen them.</p>
-   {:else if !shown.length}
+   {#if visibleSets.length && !shown.length}
     <p role="status">No Work Sets match these filters.</p>
     {#if !filtersOpen}<button on:click={()=>filters=defaultFilters()}>Clear filters</button>{/if}
    {/if}
@@ -307,4 +316,6 @@
  .task-link{display:flex;align-items:center;justify-content:space-between;gap:12px;border-top:1px solid var(--edge);padding:14px 20px;font-weight:600}
  .task-link:hover{background:var(--pale)}
  .single{overflow:hidden}
+ .todos .finished{margin:12px 0 18px;padding:20px;background:var(--pale);border-radius:12px;gap:16px}
+ .todos .finished p{margin-top:6px;color:var(--soft)}
 </style>
