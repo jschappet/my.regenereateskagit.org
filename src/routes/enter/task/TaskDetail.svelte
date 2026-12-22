@@ -1,4 +1,5 @@
 <script lang="ts">
+ import { committedTasks } from '../../todos/commitments';
  import { goto } from '$app/navigation';
  import { washingtonDate } from '$lib/timesheet.mjs';
  import { renderMarkdown } from '$lib/markdown.mjs';
@@ -26,6 +27,9 @@
   status !== 'In Progress' && status !== 'Completed' && subtasks.some(entry => entry.status === status)), 'All' as const];
  $: hasMatchingSubtasks = subtasks.some(entry => statusFilter === 'All' || entry.status === statusFilter);
  $: workspaceId = draft.revision.document_id;
+ // Committed work uses the Todo flow so this older screen cannot bulk-complete its subtasks.
+ $: group = committedTasks(task.entries,task.tree.commits ?? []).reverse().find(work =>
+  work.commit.startingEnterId === task.entry.id || work.tasks.some(t => t.entry.id === task.entry.id));
  $: path = taskPath(task.entries, task.entry);
  $: dueDate = task.work?.status !== 'done' ? task.work?.commit.timing?.endDate : undefined;
  $: reviewEntries = workCompletionEntries(task.entries, task.entry.id, task.tree.commits)
@@ -100,7 +104,11 @@
 {/if}
 
 <footer class="row wrap task-actions">
- {#if canDo(task.entry)}
+ {#if group}
+  {@const root = group.commit.startingEnterId === task.entry.id}
+  {@const params = new URLSearchParams({work:'work-'+workspaceId+'-'+group.commit.id})}
+  <a class="button primary" href={'/todos/?'+params+(root?'':'&task='+task.entry.id)}>{root?'View Work Set':'View subtask'}</a>
+ {:else if canDo(task.entry)}
   <button type="button" class="button primary" aria-haspopup="dialog" disabled={saving} on:click={reviewCompletion}>Complete Work</button>
  {/if}
  <button type="button" class="button" disabled={saving} on:click={() => openStory(false)}>Draft Story</button>

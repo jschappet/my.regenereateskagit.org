@@ -1,4 +1,5 @@
 <script lang="ts">
+ import { message } from '$lib/workspace';
  import { page } from '$app/stores';
  import type { Draft } from '$lib/types';
  import { locationLabel } from '$lib/enter-location.mjs';
@@ -7,7 +8,7 @@
  import { formatEffort } from '../enter/task/effort';
  import { dateLabel, enterName, taskUrl, storyUrl } from '../enter/task/tasks';
  import CommitmentTask from './CommitmentTask.svelte';
- import { visibleProjects, committedTasks, filteredWork, defaultFilters, updateTask, type TaskEdit } from './commitments';
+ import { completeWorkSet, visibleProjects, committedTasks, filteredWork, defaultFilters, updateTask, type TaskEdit } from './commitments';
 
  export let documents: Draft[];
  export let loading: boolean;
@@ -50,7 +51,7 @@
  $: ({workSets,unavailable} = collectWork(documents,userId));
  $: allTasks = workSets.flatMap(w => w.tasks);
  $: completedCount = allTasks.filter(t => t.entry.status === 'Completed').length;
- $: allComplete = !loading && !unavailable && allTasks.length > 0 && completedCount === allTasks.length;
+ $: allComplete = !loading && !unavailable && workSets.length > 0 && workSets.every(w => w.finished);
  let showCompleted = false;
  let expanded = new Set<string>();
  $: visibleSets = visibleProjects(workSets,showCompleted);
@@ -74,7 +75,21 @@
  $: taskId = $page.url.searchParams.get('task');
  $: viewTasks = $page.url.searchParams.get('tasks') !== '0';
  $: selected = workSets.find(work => work.id === selectedId);
- $: focusedTask = selected?.tasks.find(t => String(t.entry.id) === taskId);
+ $: focusedTask = selected?.starting && String(selected.starting.id) === taskId
+  ? selected.starting : selected?.tasks.find(t => String(t.entry.id) === taskId)?.entry;
+ let finishError = '';
+ $: if (selectedId || taskId) finishError = '';
+
+ async function finish(work:Project) {
+  if (busy) return;
+  busy = true;
+  finishError = '';
+  try {
+   const tree = completeWorkSet(work.tree,work.visible,work.commit.id,washingtonDate());
+   await saveWorkspace(work.draft.title,tree,work.draft,work.draft.revision.document_id);
+  } catch (cause) { finishError = message(cause); }
+  finally { busy = false; }
+ }
 
 
  async function persist(work:Project,id:number,edit:TaskEdit) {
@@ -122,10 +137,10 @@
  {:else if selected && taskId !== null}
   {#if focusedTask}
    {@const work = selected}
-   {@const entry = focusedTask.entry}
+   {@const entry = focusedTask}
    {#key selected.id+'-'+entry.id}
     <article class="project single">
-     <CommitmentTask {entry} anchor={selected.id+'-'+entry.id} {busy} persist={edit=>persist(work,entry.id,edit)}/>
+     <CommitmentTask {entry} isRoot={entry === work.starting} ready={work.ready} anchor={selected.id+'-'+entry.id} {busy} persist={edit=>persist(work,entry.id,edit)}/>
     </article>
    {/key}
   {:else}
@@ -135,7 +150,7 @@
   {#if !selected}
   <section class="index" aria-label="My commitments">
    <div class="row spread"><strong class="eyebrow">My commitments</strong>
-    <span>{completedCount} of {allTasks.length} tasks complete</span>
+    {#if allTasks.length}<span>{completedCount} of {allTasks.length} tasks complete</span>{/if}
    </div>
    <div class="row options">
     <button aria-expanded={filtersOpen} on:click={()=>filtersOpen=!filtersOpen}>Search &amp; filters{shown.length!==visibleSets.length?" ("+shown.length+")":""}</button>
@@ -171,7 +186,7 @@
    <div class="outline">
     {#each shown as work (work.id)}
      <div>
-      <a class="treehead" href={workHref(work.id)}>● {work.title}</a>
+      <a class="treehead" href={workHref(work.id)}>● {work.title}{work.finished?' ✓':work.ready?' · Ready to complete':''}</a>
       {#if expanded.has(work.id)}
       {#each work.tasks as {entry,depth}}
        <div class="twig" style:margin-left={8+Math.min(depth,5)*14+'px'}>
@@ -209,12 +224,17 @@
      <a class="main" href={storyUrl(workspace,work.commit.id)+'&from=workset'}>{work.commit.storyTitle || work.commit.storyMarkdown?'Edit':'Draft'} Work Set story</a>
     </div>
      <div class="row task-options">
+      {#if work.starting}
+       <a class="text-link" href={workHref(work.id)+'&task='+work.starting.id}>Work Set notes and photos</a>
+      {/if}
+      {#if work.tasks.length}
       <a class="main" href={workHref(work.id)+(viewTasks?'&tasks=0':'')}>{viewTasks?'Hide tasks':'View tasks'}</a>
+      {/if}
       {#if viewTasks && work.tasks.some(t => t.entry.status === 'Completed')}
        <button aria-pressed={showCompleted} on:click={()=>showCompleted=!showCompleted}>{showCompleted?'✓ ':''}Display completed tasks</button>
       {/if}
      </div>
-    {#if viewTasks}
+    {#if viewTasks && work.tasks.length}
      {#each work.tasks.filter(t=>showCompleted || t.entry.status !== 'Completed') as {entry} (entry.id)}
       <a class="task-link" href={workHref(work.id)+'&task='+entry.id}>
        <span>{entry.status==='Completed'?'✓ ':''}{enterName(entry)}</span><span aria-hidden="true">›</span>
@@ -229,6 +249,17 @@
   <p role="status">Loading committed work…</p>
  {:else if !unavailable}
   <p>No committed work yet. Choose work in your <a href="/enter/">Idea Trees</a>.</p>
+ {/if}
+ {#if selected && (taskId === null || (focusedTask && focusedTask !== selected.starting))}
+  {#if selected.finished}
+   <p class="finish" role="status">✓ Work Set completed</p>
+  {:else if selected.ready}
+   <div class="finish row spread">
+    <span>{selected.title}</span>
+    <button class="main" disabled={busy} on:click={()=>finish(selected!)}>Complete Work Set</button>
+   </div>
+   {#if finishError}<p class="alert" role="alert">{finishError}</p>{/if}
+  {/if}
  {/if}
  <dialog bind:this={dates} aria-label="Filter dates">
   <form on:submit|preventDefault={()=>{filters={...range};dates.close()}}>
@@ -318,4 +349,5 @@
  .single{overflow:hidden}
  .todos .finished{margin:12px 0 18px;padding:20px;background:var(--pale);border-radius:12px;gap:16px}
  .todos .finished p{margin-top:6px;color:var(--soft)}
+ .todos .finish{margin-top:14px;padding:16px 20px;background:var(--pale);border-radius:12px;font-weight:600}
 </style>

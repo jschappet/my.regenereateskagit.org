@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {visibleProjects, committedTasks, defaultFilters, filteredWork, updateTask} from '../src/routes/todos/commitments.ts';
+import {completeWorkSet, visibleProjects, committedTasks, defaultFilters, filteredWork, updateTask} from '../src/routes/todos/commitments.ts';
 
 const entries = [
  {id:1,parentId:null,status:'In Progress'},
@@ -15,10 +15,10 @@ const change = (source,id,edit)=>updateTask(source,source.entries,'creek',id,edi
 
 test('outline skips uncommitted intermediates and closed tasks, with one owner per task',()=>{
  const [work] = committedTasks(entries,[commit]);
- assert.deepEqual(work.tasks.map(t=>[t.entry.id,t.depth]),[[1,0],[3,1]]);
+ assert.deepEqual(work.tasks.map(t=>[t.entry.id,t.depth]),[[3,0]]);
  const commits = [commit,{id:'later',startingEnterId:3,results:[{entryId:3,status:'done'}]}];
  const groups = committedTasks(entries,commits);
- assert.deepEqual(groups.map(w=>w.tasks.map(t=>t.entry.id)),[[1],[3]]);
+ assert.deepEqual(groups.map(w=>w.starting.id),[1,3]);
  assert.throws(()=>change({...tree,commits},3,{kind:'notes',value:'wrong owner'}),/no longer/);
 });
 
@@ -43,7 +43,7 @@ test('completion respects committed descendants and reopening preserves photos a
  const done = change(tree,3,complete);
  assert.equal(done.commits[0].results[1].completedOn,complete.date);
  assert.throws(()=>change(done,3,{kind:'notes',value:'oops'}),/Reopen/);
- const parent = change(done,1,complete);
+ const parent = completeWorkSet(done,done.entries,'creek',complete.date);
  assert.deepEqual(parent.commits[0].results[0].excludedDescendants,[2,4]);
  const reopened = change(parent,3,{...complete,done:false});
  assert.equal(reopened.entries[0].status,'In Progress');
@@ -84,4 +84,38 @@ test('completing a task saves the current research draft in the same revision',(
  const reopened = change(completed,3,{kind:'status',done:false,date:'2026-12-22'});
  assert.equal(reopened.entries[2].md_body,'**Willows**');
  assert.equal(reopened.commits[0].storyMarkdown,commit.storyMarkdown);
+});
+
+test('nested task completion is independent and leaves a separate Work Set action',()=>{
+ const all = {...tree,commits:[{...commit,results:[1,2,3].map(entryId=>({entryId,status:''}))}]};
+ const done = {kind:'status',done:true,date:'2026-12-22'};
+ const first = change(all,2,done);
+ assert.equal(first.entries[1].status,'Completed');
+ assert.equal(first.entries[0],entries[0]);
+ assert.equal(first.entries[2],entries[2]);
+ assert.throws(()=>completeWorkSet(first,first.entries,'creek',done.date),/not ready/);
+ const last = change(first,3,done);
+ const [work] = committedTasks(last.entries,last.commits);
+ assert.equal(work.ready,true);
+ assert.equal(work.finished,false);
+ assert.equal(visibleProjects([work],false).length,1);
+ const finished = completeWorkSet(last,last.entries,'creek',done.date);
+ assert.equal(finished.entries[0].status,'Completed');
+ assert.equal(finished.entries[1],last.entries[1]);
+ assert.equal(visibleProjects(committedTasks(finished.entries,finished.commits),false).length,0);
+ const reopened = change(finished,3,{...done,done:false});
+ assert.equal(reopened.entries[1].status,'Completed');
+ assert.equal(reopened.entries[0].status,'In Progress');
+ assert.equal(committedTasks(reopened.entries,reopened.commits)[0].ready,false);
+});
+
+test('a selection without the starting entry finishes without editing the unselected parent',()=>{
+ const partial = {...tree,commits:[{...commit,results:[commit.results[1]]}]};
+ const done = change(partial,3,{kind:'status',done:true,date:'2026-12-22'});
+ const finished = completeWorkSet(done,done.entries,'creek','2026-12-22');
+ assert.equal(finished.entries,done.entries);
+ assert.equal(committedTasks(finished.entries,finished.commits)[0].finished,true);
+ const reopened = change(finished,3,{kind:'status',done:false,date:'2026-12-22'});
+ assert.equal(reopened.entries[0],entries[0]);
+ assert.equal(reopened.commits[0].completedOn,'');
 });
