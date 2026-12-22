@@ -20,6 +20,22 @@ function latestWorkResults(commits: WorkCommit[]) {
  return latest;
 }
 
+// Only current, visible commitments count. A reassigned task belongs to its newest Work Set.
+export function workSetStatuses(visible: Entry[], commits: WorkCommit[]): WorkCommit[] {
+ const latest = latestWorkResults(commits);
+ const completed = new Map<WorkCommit, boolean>();
+ for (const entry of visible) {
+  const owner = latest.get(entry.id)?.commit;
+  if (!owner || entry.status === 'Closed') continue;
+  completed.set(owner, completed.get(owner) !== false && entry.status === 'Completed');
+ }
+ return commits.map(commit => {
+  if (!completed.has(commit)) return commit;
+  const status = completed.get(commit) ? 'Completed' : 'In Progress';
+  return commit.status === status ? commit : {...commit,status};
+ });
+}
+
 export function currentWorkSets(commits: WorkCommit[] = []) {
  const current = new Map<number, string>();
  for (const [id, work] of latestWorkResults(commits)) {

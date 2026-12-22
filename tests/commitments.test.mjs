@@ -1,5 +1,5 @@
 import test from 'node:test';
-import {reopenIncompleteParents} from '../src/routes/enter/entry-status.ts';
+import {reopenIncompleteParents, workSetStatuses} from '../src/routes/enter/entry-status.ts';
 import assert from 'node:assert/strict';
 import {visibleProjects, committedTasks, defaultFilters, filteredWork, updateTask} from '../src/routes/todos/commitments.ts';
 
@@ -96,4 +96,25 @@ test('completing a task saves the current research draft in the same revision',(
  const reopened = change(completed,3,{kind:'status',done:false,date:'2026-12-22'});
  assert.equal(reopened.entries[2].md_body,'**Willows**');
  assert.equal(reopened.commits[0].storyMarkdown,commit.storyMarkdown);
+});
+
+test('the last active task completes only its Work Set and reopening preserves its story',()=>{
+ const other = {id:'neighbor',startingEnterId:2,results:[{entryId:2,status:''}]};
+ const first = change({...tree,commits:[commit,other]},1,{kind:'status',done:true,date:'2026-12-22'});
+ const statuses = state => workSetStatuses(state.entries,state.commits);
+ assert.deepEqual(statuses(first).map(c=>c.status),['In Progress','In Progress']);
+ const last = change(first,3,{kind:'status',done:true,date:'2026-12-22'});
+ const saved = {...last,commits:statuses(last)};
+ assert.deepEqual(saved.commits.map(c=>c.status),['Completed','In Progress']);
+ const reopened = change(saved,3,{kind:'status',done:false,date:'2026-12-22'});
+ assert.equal(statuses(reopened)[0].status,'In Progress');
+ assert.equal(statuses(reopened)[0].storyMarkdown,commit.storyMarkdown);
+});
+
+test('reassigned and hidden tasks do not block a set, pending ones do',()=>{
+ const other = {id:'later',results:[{entryId:3,status:''}]};
+ const visible = [{...entries[0],status:'Completed'},{...entries[2],status:'Pending'}];
+ assert.equal(workSetStatuses(visible,[commit])[0].status,'In Progress');
+ assert.deepEqual(workSetStatuses(visible,[commit,other]).map(c=>c.status),['Completed','In Progress']);
+ assert.equal(workSetStatuses([], [commit])[0].status,undefined);
 });

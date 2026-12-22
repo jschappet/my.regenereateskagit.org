@@ -5,7 +5,7 @@
  import type { Draft } from '$lib/types';
  import { locationLabel } from '$lib/enter-location.mjs';
  import { washingtonDate } from '$lib/timesheet.mjs';
- import { getVisibleEntries, readWorkspaceTree, saveWorkspace, workspaceType, workSetName } from '../enter/workspaces';
+ import { hasStoryDraft, getVisibleEntries, readWorkspaceTree, saveWorkspace, workspaceType, workSetName } from '../enter/workspaces';
  import { formatEffort } from '../enter/task/effort';
  import { dateLabel, enterName, taskUrl, storyUrl } from '../enter/task/tasks';
  import EnterStatusBadge from '../enter/EnterStatusBadge.svelte';
@@ -183,7 +183,7 @@
    <div class="outline">
     {#each shown as work (work.id)}
      <div>
-      <a class="treehead" href={workHref(work.id)}>● {work.title}</a>
+      <a class="treehead" href={workHref(work.id)}>{work.commit.status === 'Completed' ? '✓' : '●'} {work.title}</a>
       {#if $view.expanded.has(work.id)}
       {#each work.tasks as {entry,depth}}
        <div class="twig" style:margin-left={8+Math.min(depth,5)*14+'px'}>
@@ -216,10 +216,17 @@
       <div><span class="eyebrow">Due</span><strong>{work.due?dateLabel(work.due):'No date'}</strong></div>
      </div>
     </div>
-    <div class="row spread story">
-     <span>{work.commit.storyTitle || 'One story for this Work Set'}</span>
-     <a class="main" href={storyUrl(workspace,work.commit.id)+'&from=workset'}>{work.commit.storyTitle || work.commit.storyMarkdown?'Edit':'Draft'} Work Set story</a>
-    </div>
+    {#if work.commit.status === 'Completed' || hasStoryDraft(work.commit)}
+     <div class="row spread story">
+      <div>
+       {#if work.commit.status === 'Completed'}
+        <strong role="status">✓ Work Set complete</strong>
+       {/if}
+       {#if work.commit.storyTitle}<p>{work.commit.storyTitle}</p>{/if}
+      </div>
+      <a class="main" href={storyUrl(workspace,work.commit.id)+'&from=workset'}>{hasStoryDraft(work.commit)?'Edit Story':'Draft Story'}</a>
+     </div>
+    {/if}
     {#if work.tasks.some(t => t.entry.status === 'Completed')}
      <div class="row task-options">
       <button aria-pressed={$view.showCompleted} on:click={()=>$view.showCompleted=!$view.showCompleted}>{$view.showCompleted?'✓ ':''}Display completed tasks</button>
@@ -230,8 +237,7 @@
        <span>{enterName(entry)}</span>
        <span class="task-status"><EnterStatusBadge status={entry.status}/><span aria-hidden="true">›</span></span>
       </a>
-     {:else}
-      <p class="task-options">All tasks are complete.</p>
+
      {/each}
    </article>
   {/if}
