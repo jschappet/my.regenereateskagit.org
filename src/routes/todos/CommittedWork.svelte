@@ -137,7 +137,7 @@
    {@const entry = focusedTask.entry}
    {#key selected.id+'-'+entry.id}
     <article class="project single">
-     <CommitmentTask {entry} anchor={selected.id+'-'+entry.id} {busy} persist={edit=>persist(work,entry.id,edit)}/>
+     <CommitmentTask {entry} workSetHref={workHref(work.id)} anchor={selected.id+'-'+entry.id} {busy} persist={edit=>persist(work,entry.id,edit)}/>
     </article>
    {/key}
   {:else}

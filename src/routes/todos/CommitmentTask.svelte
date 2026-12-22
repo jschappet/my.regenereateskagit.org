@@ -1,5 +1,6 @@
 <script lang="ts">
- import { beforeNavigate } from '$app/navigation';
+ import { goto } from '$app/navigation';
+ import { useAutosave } from '../enter/autosave';
  import { tick } from 'svelte';
  import { message } from '$lib/workspace';
  import { renderMarkdown } from '$lib/markdown.mjs';
@@ -12,6 +13,7 @@
 
  export let entry: Entry;
  export let anchor: string;
+ export let workSetHref: string;
  export let persist: (edit:TaskEdit) => Promise<void>;
  export let busy: boolean;
 
@@ -28,17 +30,39 @@
  let savingNotes = false;
  $: dirty = notes !== research;
 
- beforeNavigate(({cancel,willUnload}) => {
-  if (dirty && (willUnload || !confirm('Leave without saving your Research Notes?'))) cancel();
- });
+ let leaving = false;
+ const autosave = useAutosave(() => !done && notes !== research, saveNotes);
+ $: autosave.schedule(!done && !busy && notes !== research, !!noteError);
 
  async function saveNotes() {
-  if (!dirty || busy || done) return;
+  if (busy) return false;
   savingNotes = true;
   noteError = '';
-  try { await persist({kind:'notes',value:notes}); }
-  catch (cause) { noteError = message(cause); }
-  finally { savingNotes = false; }
+  try {
+   await persist({kind:'notes',value:notes});
+   // Wait for the new workspace revision before flushing further edits.
+   await tick();
+   return true;
+  } catch (cause) {
+   noteError = message(cause);
+   return false;
+  } finally { savingNotes = false; }
+ }
+
+ async function finish(changeStatus:boolean) {
+  if (leaving) return;
+  leaving = true;
+  actionError = '';
+  const reopening = changeStatus && done;
+  try {
+   if (!await autosave.flush()) return;
+   if (changeStatus) {
+    await persist({kind:'status',done:!reopening,date:washingtonDate()});
+    preview = false;
+   }
+   if (!reopening) await goto(workSetHref);
+  } catch (cause) { actionError = message(cause); }
+  finally { leaving = false; }
  }
 
  async function open(selected: Prompt) {
@@ -59,15 +83,6 @@
   } catch (cause) { error = message(cause); }
  }
 
- async function toggle() {
-  actionError = '';
-  try {
-   await persist({kind:'status',done:!done,date:washingtonDate(),notes:dirty && !done ? notes : undefined});
-   preview = false;
-   noteError = '';
-  }
-  catch (cause) { actionError = message(cause); }
- }
 </script>
 
 <section class="sub" id={anchor} aria-labelledby={anchor+'-name'}>
@@ -76,7 +91,7 @@
    {#if done}<span>✓ Completed</span>{:else if entry.status==='Pending'}<span>Postponed</span>{/if}
   </h1>
  </div>
- <form class="research" on:submit|preventDefault={saveNotes}>
+ <div class="research">
   <div class="row between wrap">
    <h2 id={anchor+'-notes'}>Research Notes</h2>
    {#if !done}
@@ -86,17 +101,17 @@
   {#if done || preview}
    {#if notes.trim()}<div class="invitation-body note">{@html renderMarkdown(notes)}</div>{:else}<p>No research notes yet.</p>{/if}
   {:else}
-   <textarea rows="10" aria-labelledby={anchor+'-notes'} bind:value={notes} readonly={busy}
+   <textarea rows="10" aria-labelledby={anchor+'-notes'} bind:value={notes} readonly={leaving} on:input={()=>noteError=''}
     placeholder="Record observations, questions and links…"></textarea>
   {/if}
   {#if !done}
    <div class="row wrap save-row">
-    <button class="button primary" disabled={busy || !dirty}>{savingNotes?'Saving…':'Save notes'}</button>
-    <span class="fine" role="status">{dirty?'Unsaved changes':notes?'Notes saved':'Markdown supported'}</span>
+    <span class="fine" role="status">{savingNotes?'Saving…':dirty?'Unsaved changes':notes?'Notes saved':'Notes save automatically · Markdown supported'}</span>
+    {#if noteError}<button type="button" class="button small" disabled={busy} on:click={()=>autosave.flush()}>Retry save</button>{/if}
    </div>
   {/if}
   {#if noteError}<p role="alert" class="alert">{noteError}</p>{/if}
- </form>
+ </div>
  <div class="controls">
   <div class="prompts">
    {#each prompts as item}
@@ -112,8 +127,8 @@
  <SubtaskPhotos {entry} readonly={done} persist={photo => persist({kind:'photo',photo})}/>
  <div class="finish">
   {#if actionError}<p class="alert" role="alert">{actionError}</p>{/if}
-  {#if dirty && !done}<span class="fine">Completing this task will also save your notes.</span>{/if}
-  <button class="button action" type="button" disabled={busy} on:click={toggle}>{done ? 'Reopen work' : 'Complete'}</button>
+  <button class="button action" type="button" disabled={leaving || (busy && !savingNotes)} on:click={()=>finish(false)}>Done</button>
+  <button class="button primary" type="button" disabled={leaving || (busy && !savingNotes)} on:click={()=>finish(true)}>{done ? 'Reopen work' : 'Complete'}</button>
  </div>
 </section>
 
@@ -163,6 +178,6 @@
  dialog h2 {margin:8px 0 16px}
  dialog .fine {margin:12px 0}
 
- @container todos (max-width:540px){.sub{padding:14px}.prompts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}.prompts button{justify-content:flex-start;padding:9px 6px}.finish .action{width:100%}}
- @media(pointer:coarse){.controls button,.action{min-height:44px}}
+ @container todos (max-width:540px){.sub{padding:14px}.prompts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}.prompts button{justify-content:flex-start;padding:9px 6px}.finish button{flex:1}}
+ @media(pointer:coarse){.controls button,.finish button{min-height:44px}}
 </style>
