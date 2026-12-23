@@ -17,6 +17,7 @@ export function previewApi(){
  let signedIn=true,previewUser=7,nextId=100,version=1000;const docs=new Map(),revisions=new Map(),rowToDocument=new Map();
  const date=new Date();const at=days=>{const d=new Date(date);d.setDate(d.getDate()+days);d.setHours(17,30,0,0);return d.toISOString();};
  function save(input,documentId,previous=null){const id=++nextId;const revision={draft_id:id,document_id:documentId,revision_id:uid(++version),previous_revision_id:previous?.revision.revision_id||null,revision_number:(previous?.revision.revision_number||0)+1,saved_at:new Date().toISOString().slice(0,-1).replace('T',' '),saved_by:7,change_kind:previous?'edit':'create',schema_version:1};const doc={...copy(input),...previewTags(input),id,status:input.status||'draft',submitted_by:7,author:'Jamie Rivers',revision};docs.set(documentId,doc);rowToDocument.set(id,documentId);revisions.set(documentId,[...(revisions.get(documentId)||[]),copy(doc)]);return doc;}
+ const uploadedPhotos = new Map();
  const child=(n,type,title,body,parent,meta={})=>save({doc_type:type,title,body_md:body,meta:{workspace_version:1,...meta,links:[{relation:'part_of',targets:[{document_id:uid(parent)}]}]}},uid(n));
  save({doc_type:'interest',title:'What happens to our kitchen scraps?',body_md:'## Interest\n\nI’m curious about the life that begins when we stop calling something waste.\n\n## Why it matters\n\nI’d love our household to put more back into the soil, and less into the bin.',meta:{workspace_version:1}},uid(1));
  save({doc_type:'experiment',title:'A better home for our food scraps',description:'Finding a small, workable compost routine for our kitchen, with a little help from the garden.',body_md:'A two-week experiment in making something useful from what we usually throw away.',meta:{workspace_version:1,links:[{relation:'grew_from',targets:[{document_id:uid(1),title:'What happens to our kitchen scraps?'}]}]}},uid(2));
@@ -28,6 +29,20 @@ export function previewApi(){
  save({doc_type:'interest',title:'Who shares our neighborhood?',body_md:'I want to notice the small lives and familiar sounds along the streets I walk every day.',meta:{workspace_version:1}},uid(8));
  save({doc_type:'experiment',title:'A quieter walk around the block',description:'Slowing down for ten minutes to notice who else is here. No special equipment, just attention.',body_md:'',meta:{workspace_version:1,links:[{relation:'grew_from',targets:[{document_id:uid(8),title:'Who shares our neighborhood?'}]}]}},uid(9));
  save({doc_type:'idea',title:'A tiny seed library',body_md:'What if neighbors could leave a few seeds and a small note about what grew well?',meta:{workspace_version:1}},uid(10));
+ // Mobile story sandbox, available only in dev:preview.
+ const entries = ['Check the creek bank', 'Plant willow stakes', 'Return in spring'].map((interest, i) => ({
+  id:i+1, parentId:i ? 1 : null, interest, status:i===2?'Active':'Completed', tags:[], location:'', notes:'',
+  metadata:i===1 ? {reflections:{Relationships:'A neighbor brought cuttings from her garden.'}} : {}
+ }));
+ const results = entries.map(({id}) => ({
+  entryId:id, status:id===3?'postponed':'done', actualMinutes:null, completedOn:at(-1).slice(0,10),
+  beforePhoto:'', afterPhoto:id===2?'/api/shares/default-photo.jpg':'',
+  notes:id===1?'After the first rain, the water reached the path.':'We planted twelve willow stakes.'
+ }));
+ const commits = [{id:'creek', startingEnterId:1, status:'Completed', results, savedAt:at(-1),
+  timing:{startDate:'',endDate:'',estimatedMinutes:null}}];
+ save({doc_type:'enter_workspace', title:'Creek restoration', body_md:'', meta:{},
+  details:JSON.stringify({version:1,entries,commits,trashedIds:[],workSetStatuses:true})}, uid(12));
  const work=[{id:uid(900),timestamp:at(-1).slice(0,-1),recorded_at:at(-1).slice(0,-1),notes:'Talked to the community garden about collecting scraps.',quantity_value:0.5,quantity_unit:'hours',from_entity:uid(700),to_entity:uid(2),resource_type:'work',host_id:1,created_by:uid(700),details:{document_id:uid(2),revision_id:docs.get(uid(2)).revision.revision_id}}];
  child(11,'invitation','A little company','## Invitation\n\nWould you like to try a small experiment alongside mine? We can share what we learn over two short conversations.',2);
  const invitations=new Map([[uid(20),{id:uid(20),title:'A small experiment in neighborhood care',body:'Would you like to explore a small question of your own alongside mine?\n\nWe’ll each keep our own experiment and meet twice to share what we learn.',sender_name:'Sam Green',recipient:true,status:'pending',experiment_id:null,following_requested:false}]]);
@@ -44,7 +59,10 @@ export function previewApi(){
  const memberRoutes=[['invitation_close','POST','/api/experiment-invitations/experiment/{experiment}/groups/{group}/close'],['invitation_definition_list','GET','/api/experiment-invitations/experiment/{id}'],['invitation_definition_save','POST','/api/experiment-invitations/experiment/{id}'],['invitation_member_remove','DELETE','/api/experiment-invitations/experiment/{experiment}/groups/{group}/members/{person}'],['experiment_view_settings','GET','/api/experiments/{id}/visibility'],['experiment_view_publish','POST','/api/experiments/{id}/visibility'],['upload','POST','/api/upload'],['share_create','POST','/api/shares/create'],['share_current','GET','/api/shares/document/{id}'],['share_revoke','POST','/api/shares/{id}/revoke'],['member_ledger_summary','GET','/api/member/ledger-summary'],['invitation_send','POST','/api/invitations/send'],['invitation_sent','GET','/api/invitations/sent/{id}'],['content_list','GET','/api/drafts/list'],['content_document','GET','/api/drafts/document/{document_id}'],['content_get','GET','/api/drafts/get/{id}'],['content_create','POST','/api/drafts/create'],['content_update','POST','/api/drafts/update/{id}'],['content_history','GET','/api/drafts/get/{id}/history'],['content_revision','GET','/api/drafts/get/{id}/revisions/{revision_id}'],['content_restore','POST','/api/drafts/get/{id}/restore'],['content_graph','GET','/api/drafts/graph'],['content_work','GET','/api/drafts/get/{id}/work'],['content_record_work','POST','/api/drafts/get/{id}/work'],['content_work_markdown','GET','/api/drafts/get/{id}/work.md']];
  function graph(){const all=[...docs.values()];const edges=[],references=[];for(const doc of all)for(const link of doc.meta?.links||[])for(const target of link.targets){references.push({source:doc.revision.document_id,relation:link.relation,target});if(docs.has(target.document_id))edges.push({id:doc.revision.document_id+target.document_id+link.relation,from:doc.revision.document_id,to:target.document_id,relation:link.relation,source_revision_id:doc.revision.revision_id});}return {nodes:all.map(d=>({id:d.revision.document_id,title:d.title,node_type:d.doc_type,revision_id:d.revision.revision_id})),edges,references,work};}
  return {name:'raft-local-preview-api',apply:'serve',configureServer(server){server.middlewares.use(async(req,res,next)=>{
-  if(!req.url?.startsWith('/api/'))return next();const url=new URL(req.url,'http://localhost');let raw='';for await(const chunk of req)raw+=chunk;
+  if(!req.url?.startsWith('/api/'))return next();const url=new URL(req.url,'http://localhost');const chunks=[];
+  for await(const chunk of req)chunks.push(chunk);
+  const bytes=Buffer.concat(chunks);
+  const raw=url.pathname==='/api/upload'?'':bytes.toString();
   let body={};try{body=raw?JSON.parse(raw):{};}catch{if(req.headers['content-type']?.includes('application/x-www-form-urlencoded'))body=Object.fromEntries(new URLSearchParams(raw));}
   const respond=(value,status=200,type='application/json')=>{res.statusCode=status;res.setHeader('Content-Type',type);res.setHeader('Cache-Control','no-store');res.end(type==='application/json'?JSON.stringify(value):value);};
   const preview=(item,path)=>{const escape=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));const title=escape(item.title),description=escape(item.description||item.body),image=escape(new URL(item.image||'/api/shares/default-photo.jpg','http://'+req.headers.host).href);return respond(`<!doctype html><html><head><title>${title}</title><meta property="og:title" content="${title}"><meta property="og:description" content="${description}"><meta property="og:image" content="${image}"><meta property="og:url" content="${escape('http://'+req.headers.host+url.pathname)}"><meta property="og:type" content="website"><meta name="twitter:card" content="summary_large_image"></head><body><h1>${title}</h1><p>${description}</p><a href="${path}">Open this share</a><script>location.replace(${JSON.stringify(path)}+location.hash)</script></body></html>`,200,'text/html');};
@@ -116,7 +134,19 @@ export function previewApi(){
    return respond({message:'This action is unavailable in the sample workspace'},400);
   }
   if(!signedIn)return respond({message:'Sign in to continue'},401);
-  if(url.pathname==='/api/upload')return respond({url:new URL('/api/shares/default-photo.jpg','http://'+req.headers.host).href});
+  if(uploadedPhotos.has(url.pathname)){
+   const photo=uploadedPhotos.get(url.pathname);
+   return respond(photo.bytes,200,photo.type);
+  }
+  if(url.pathname==='/api/upload'){
+   const form=await new Response(bytes,{headers:{'Content-Type':req.headers['content-type']}}).formData();
+   const file=form.get('file');
+   if(!file||!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>5*1024*1024)
+    return respond({message:'Choose a JPG, PNG, or WebP up to 5 MB.'},400);
+   const path='/api/preview-photos/'+randomUUID();
+   uploadedPhotos.set(path,{type:file.type,bytes:Buffer.from(await file.arrayBuffer())});
+   return respond({url:new URL(path,'http://'+req.headers.host).href});
+  }
   if(url.pathname.startsWith('/api/shares/document/')){const doc=url.pathname.split('/').at(-1);const share=[...shares.values()].find(s=>s.document_id===doc);return respond(share?{...share,responses:[...responses.values()].filter(r=>r.share_id===share.id),followers:[],url:`/api/shares/${share.id}/preview`}:null);}
   if(url.pathname==='/api/shares/create'){const existing=[...shares.values()].find(s=>s.document_id===body.document_id);const id=existing?.id||randomUUID();shares.set(id,{...body,id,active:true,author:'Jamie Rivers',kind:docs.get(body.document_id)?.doc_type||'experiment'});return respond({id,url:`/api/shares/${id}/preview`});}
   if(url.pathname==='/api/invitations/send'){

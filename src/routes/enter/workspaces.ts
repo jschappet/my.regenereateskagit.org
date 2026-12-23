@@ -2,8 +2,8 @@ import type { StoryPrecision } from '$lib/story-location.mjs';
 import type { EnterLocation } from '$lib/enter-location.mjs';
 import type { Draft } from '$lib/types';
 import { api, loadDocument, saveDocument } from '$lib/workspace';
-import { applyCommitStatuses, normalizeStatuses, reopenIncompleteParents } from './entry-status';
-import type { Entry } from './sample-tree';
+import { applyCommitStatuses, normalizeStatuses, reopenIncompleteParents, workSetStatuses } from './entry-status';
+import type { Entry, EnterPhoto } from './sample-tree';
 
 export const workspaceType = 'enter_workspace';
 
@@ -25,6 +25,7 @@ export type CommitResult = {
 };
 
 export type WorkCommit = {
+ status?: 'In Progress' | 'Completed';
  id: string;
  startingEnterId: number;
  name?: string;
@@ -32,6 +33,8 @@ export type WorkCommit = {
  results: CommitResult[];
  createdAt?: string;
  savedAt: string;
+ storyUploads?: EnterPhoto[];
+ storyGuide?: {step: number; answers: string[]; photos?: Record<number, EnterPhoto[]>} | null;
  storyTitle?: string;
  storyMarkdown?: string;
  storyLocation?: EnterLocation;
@@ -80,7 +83,13 @@ export function readWorkspaceTree(draft: Draft): WorkspaceTree {
   throw new Error('This Idea Tree could not be opened.');
  }
  const entries = normalizeStatuses(tree.entries, tree.commits, !tree.workSetStatuses);
- return { ...tree, workSetStatuses: true, entries: reconcileCompletion(entries, tree.trashedIds, undefined, tree.commits) };
+ return reconcileWorkspace({...tree,entries});
+}
+
+function reconcileWorkspace(tree: WorkspaceTree): WorkspaceTree {
+ const entries = reconcileCompletion(tree.entries,tree.trashedIds,undefined,tree.commits);
+ const commits = tree.commits && workSetStatuses(getVisibleEntries(entries,new Set(tree.trashedIds)),tree.commits);
+ return {...tree,workSetStatuses:true,entries,commits};
 }
 
 export function ideaTreePhotos(draft: Draft): string[] {
@@ -107,7 +116,7 @@ export function withWorkCommit(tree: WorkspaceTree, commit: WorkCommit): Workspa
 
 export function saveWorkspace(title: string, tree: WorkspaceTree, current: Draft | null, id: string) {
  return saveDocument({
-  doc_type: workspaceType, title, details: JSON.stringify({ ...tree, workSetStatuses: true, entries: reconcileCompletion(tree.entries, tree.trashedIds, undefined, tree.commits) }),
+  doc_type: workspaceType, title, details: JSON.stringify(reconcileWorkspace(tree)),
   body_md: current?.body_md ?? '', meta: current?.meta ?? {}
  }, current, id);
 }

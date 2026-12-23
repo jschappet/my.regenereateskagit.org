@@ -6,7 +6,7 @@ export type TaskEdit =
  | { kind: 'notes'; value: string }
  | { kind: 'reflection'; key: Prompt['label']; value: string }
  | { kind: 'photo'; photo: EnterPhoto }
- | { kind: 'status'; done: boolean; date: string };
+ | { kind: 'status'; done: boolean; date: string; notes?: string };
 
 function editEntry(entry: Entry, edit: Exclude<TaskEdit, {kind:'status'}>): Entry {
  if (edit.kind === 'notes') return { ...entry, md_body: edit.value };
@@ -70,10 +70,9 @@ export function updateTask(tree: WorkspaceTree, visible: Entry[], commitId: stri
   children.set(item.parentId,list);
  }
  for (const parent of branch) for (const child of children.get(parent) ?? []) branch.add(child);
+ // Completing one Todo entry leaves its descendants untouched. Record open
+ // descendants so Idea Tree reconciliation won't undo this completion on save.
  const unfinished = visible.filter(item => item.id !== id && branch.has(item.id) && item.status !== 'Completed');
- if (edit.done && unfinished.some(item => item.status !== 'Closed' && commits.findLast(c => c.results.some(r => r.entryId === item.id)) === owner)) {
-  throw new Error('Complete the subtasks in this Work Set first.');
- }
  // Reopening a child also reopens completed ancestors in this Work Set.
  // Keep the result and entry in sync for the story reference and Idea Tree.
  const changed = new Set([id]);
@@ -94,7 +93,9 @@ export function updateTask(tree: WorkspaceTree, visible: Entry[], commitId: stri
   excludedDescendants:edit.done && unfinished.length ? unfinished.map(item => item.id) : undefined
  } : result)};
  return {...tree, commits:commits.map(c => c === owner ? updated : c),
-  entries:tree.entries.map(item => changed.has(item.id) ? {...item,status:edit.done ? 'Completed' : 'In Progress'} : item)};
+  entries:tree.entries.map(item => changed.has(item.id) ? {...item,
+   ...(edit.done && item.id === id && edit.notes !== undefined ? {md_body:edit.notes} : {}),
+   status:edit.done ? 'Completed' : 'In Progress'} : item)};
 }
 
 export type Filters = { query:string; tag:string; location:string; field:'due'|'created'; from:string; to:string; sort:'due'|'newest'|'oldest' };
@@ -110,4 +111,12 @@ export function filteredWork<T extends Searchable>(work:T[], f:Filters):T[] {
   .sort((a,b) => (f.sort === 'due' ? (a.due || '9999').localeCompare(b.due || '9999')
    : f.sort === 'newest' ? b.created.localeCompare(a.created) : a.created.localeCompare(b.created))
    || a.title.localeCompare(b.title));
+}
+
+// Keep the complete source for progress counts and for reopening finished work.
+export function visibleProjects<T extends {tasks: {entry: Entry; depth:number}[]}>(projects:T[], showCompleted:boolean) {
+ if (showCompleted) return projects;
+ return projects.map(project => ({
+  ...project, tasks:project.tasks.filter(task => task.entry.status !== 'Completed')
+ })).filter(project => project.tasks.length > 0);
 }

@@ -1,19 +1,25 @@
 <script lang="ts">
- import { tick } from 'svelte';
+ import { getContext } from 'svelte';
+ import type { Writable } from 'svelte/store';
+ import { page } from '$app/stores';
  import type { Draft } from '$lib/types';
  import { locationLabel } from '$lib/enter-location.mjs';
  import { washingtonDate } from '$lib/timesheet.mjs';
- import { getVisibleEntries, readWorkspaceTree, saveWorkspace, workspaceType, workSetName } from '../enter/workspaces';
+ import { hasStoryDraft, getVisibleEntries, readWorkspaceTree, saveWorkspace, workspaceType, workSetName } from '../enter/workspaces';
  import { formatEffort } from '../enter/task/effort';
  import { dateLabel, enterName, taskUrl, storyUrl } from '../enter/task/tasks';
+ import EnterStatusBadge from '../enter/EnterStatusBadge.svelte';
  import CommitmentTask from './CommitmentTask.svelte';
- import { committedTasks, filteredWork, defaultFilters, updateTask, type TaskEdit } from './commitments';
+ import { visibleProjects, committedTasks, filteredWork, defaultFilters, updateTask, type TaskEdit } from './commitments';
 
  export let documents: Draft[];
  export let loading: boolean;
  export let userId: number | undefined;
 
- let filters = defaultFilters();
+ export let taskPage = false;
+ const view = getContext<Writable<{
+  filters: ReturnType<typeof defaultFilters>; expanded: Set<string>; showCompleted: boolean; filtersOpen: boolean
+ }>>('todo-view');
  let dates: HTMLDialogElement;
  let range = defaultFilters();
  let busy = false;
@@ -49,17 +55,33 @@
  }
  $: ({workSets,unavailable} = collectWork(documents,userId));
  $: allTasks = workSets.flatMap(w => w.tasks);
- $: shown = filteredWork(workSets,filters);
+ $: completedCount = allTasks.filter(t => t.entry.status === 'Completed').length;
+ $: allComplete = !loading && !unavailable && allTasks.length > 0 && completedCount === allTasks.length;
+ $: visibleSets = visibleProjects(workSets,$view.showCompleted);
+ $: shown = filteredWork(visibleSets,$view.filters);
 
- async function jump(id:string) {
-  if (!document.getElementById(id)) {
-   filters = defaultFilters();
-   await tick();
+
+ function toggleCompleted() {
+  $view.showCompleted = !$view.showCompleted;
+  if ($view.showCompleted) {
+   const withCompleted = workSets.filter(w => w.tasks.some(t => t.entry.status === 'Completed'));
+   $view.expanded = new Set([...$view.expanded,...withCompleted.map(w => w.id)]);
   }
-  const target = document.getElementById(id);
-  target?.scrollIntoView({block:'start'});
-  target?.animate([{outline:'2px solid #2b513e'},{outline:'2px solid transparent'}],1200);
  }
+
+ function workHref(id:string) {
+  return '/todos/?work='+encodeURIComponent(id);
+ }
+
+ function subtaskHref(id:string, task:number) {
+  return '/todos/task/?'+new URLSearchParams({work:id,task:String(task)});
+ }
+
+ $: selectedId = $page.url.searchParams.get('work');
+ $: taskId = $page.url.searchParams.get('task');
+ $: selected = workSets.find(work => work.id === selectedId);
+ $: focusedTask = selected?.tasks.find(t => String(t.entry.id) === taskId);
+
 
  async function persist(work:Project,id:number,edit:TaskEdit) {
   if (busy) throw new Error('Please wait for the current change to save.');
@@ -71,7 +93,19 @@
  }
 </script>
 
+<svelte:head>
+ <title>{focusedTask ? enterName(focusedTask.entry) + ' · Subtask' : taskPage ? 'Subtask' : selected?.title ?? 'Todo List'} · Regenerate Skagit</title>
+</svelte:head>
+
 <div class="todos">
+ {#if taskPage || selectedId !== null}
+  <nav class="row back" aria-label="Todo navigation">
+   <a href="/todos/">← My commitments</a>
+   {#if selected && taskId !== null}
+    <a href={workHref(selected.id)}>← {selected.title}</a>
+   {/if}
+  </nav>
+ {:else}
  <div class="hero">
   <div><h1>Todo List</h1><p>These are yours now. Here's what you are taking action on in Skagit. Please take action, and tell the story as you go.</p></div>
   <svg class="land" viewBox="0 0 300 108" aria-hidden="true">
@@ -82,56 +116,98 @@
    <g fill="currentColor"><defs><path id="rt-pine" d="M0 0L-4 12H-2L-7 22H-4L-9 32H-1V38H1V32H9L4 22H7L2 12H4Z"/></defs><use href="#rt-pine" x="33" y="39"/><use href="#rt-pine" transform="translate(48 49) scale(.72)"/><use href="#rt-pine" x="269" y="38"/><use href="#rt-pine" transform="translate(250 49) scale(.72)"/><use href="#rt-pine" transform="translate(284 46) scale(.8)"/></g>
   </svg>
  </div>
+ {/if}
  {#if unavailable}<p class="alert" role="alert">Couldn’t load committed work from {unavailable} {unavailable === 1 ? 'workspace' : 'workspaces'}.</p>{/if}
- {#if workSets.length}
+ {#if allComplete}
+  <section class="finished row spread" aria-label="All tasks complete">
+   <div role="status">
+    <h2>Congratulations! You’re all caught up.</h2>
+    <p>You’ve finished every task you committed to. Ready to choose your next one?</p>
+   </div>
+   <a class="main" href="/enter/">Find your next task in Idea Trees →</a>
+  </section>
+ {/if}
+ {#if taskPage && (!selectedId || !taskId)}
+  <p role="status">Choose a subtask from My commitments.</p>
+ {:else if selectedId !== null && !selected}
+  <p role="status">{loading?'Loading Work Set…':'This Work Set is unavailable.'}</p>
+ {:else if selected && taskId !== null}
+  {#if focusedTask}
+   {@const work = selected}
+   {@const entry = focusedTask.entry}
+   {#key selected.id+'-'+entry.id}
+    <article class="project single">
+     <CommitmentTask {entry} workSetHref={workHref(work.id)} anchor={selected.id+'-'+entry.id} {busy} persist={edit=>persist(work,entry.id,edit)}/>
+    </article>
+   {/key}
+  {:else}
+   <p role="status">This task is unavailable.</p>
+  {/if}
+ {:else if workSets.length}
+  {#if !selected}
   <section class="index" aria-label="My commitments">
    <div class="row spread"><strong class="eyebrow">My commitments</strong>
-    <span>{allTasks.filter(t => t.entry.status === 'Completed').length} of {allTasks.length} tasks complete</span>
+    <span>{completedCount} of {allTasks.length} tasks complete</span>
    </div>
-   <div class="outline">
-    {#each workSets as work (work.id)}
-     <div>
-      <button class="treehead" on:click={() => jump(work.id)}>● {work.title}</button>
-      {#each work.tasks as {entry,depth}}
-       <div class="twig" style:margin-left={8+Math.min(depth,5)*14+'px'}>
-        <button on:click={() => jump(work.id+'-'+entry.id)}>{entry.status==='Completed'?'✓ ':''}{enterName(entry)}</button>
-       </div>
-      {/each}
-     </div>
-    {/each}
+   <div class="row options">
+    <button aria-expanded={$view.filtersOpen} on:click={()=>$view.filtersOpen=!$view.filtersOpen}>Search &amp; filters{shown.length!==visibleSets.length?" ("+shown.length+")":""}</button>
+    <button on:click={()=>$view.expanded=new Set(visibleSets.map(w=>w.id))} disabled={!visibleSets.some(w=>!$view.expanded.has(w.id))}>Expand all</button>
+    <button on:click={()=>$view.expanded=new Set()} disabled={!visibleSets.some(w=>$view.expanded.has(w.id))}>Collapse all</button>
+    <button aria-pressed={$view.showCompleted} on:click={toggleCompleted}>{$view.showCompleted?'✓ ':''}Display completed tasks</button>
    </div>
-  </section>
+   {#if $view.filtersOpen}
   <div class="tools">
    <label class="search">
     <svg width="16" height="16" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6"/></svg>
-    <input type="search" placeholder="Find a project" aria-label="Search by keyword" bind:value={filters.query}/>
+    <input type="search" placeholder="Find a Work Set" aria-label="Search by keyword" bind:value={$view.filters.query}/>
    </label>
-   <select aria-label="Filter by tag" bind:value={filters.tag}><option value="">All tags</option>
-    {#each distinct(workSets.flatMap(w => w.tags)) as tag}<option>{tag}</option>{/each}
+   <select aria-label="Filter by tag" bind:value={$view.filters.tag}><option value="">All tags</option>
+    {#each distinct(visibleSets.flatMap(w => w.tags)) as tag}<option>{tag}</option>{/each}
    </select>
-   <select aria-label="Filter by location" bind:value={filters.location}><option value="">All locations</option>
-    {#each distinct(workSets.flatMap(w => w.locations)) as location}<option>{location}</option>{/each}
+   <select aria-label="Filter by location" bind:value={$view.filters.location}><option value="">All locations</option>
+    {#each distinct(visibleSets.flatMap(w => w.locations)) as location}<option>{location}</option>{/each}
    </select>
-   <select aria-label="Sort projects" bind:value={filters.sort}><option value="due">Due first</option><option value="newest">Newest first</option><option value="oldest">Oldest first</option></select>
+   <select aria-label="Sort Work Sets" bind:value={$view.filters.sort}><option value="due">Due first</option><option value="newest">Newest first</option><option value="oldest">Oldest first</option></select>
   </div>
   <div class="row spread">
-   <span class="eyebrow" aria-live="polite">{shown.length} of {workSets.length} {workSets.length===1?'project':'projects'}</span>
-   {#if filters.query || filters.tag || filters.location || filters.from || filters.to}
-    <button class="plain" on:click={()=>filters=defaultFilters()}>Clear filters</button>
+   <span class="eyebrow" aria-live="polite">{shown.length} of {visibleSets.length} {visibleSets.length===1?'Work Set':'Work Sets'}</span>
+   {#if $view.filters.query || $view.filters.tag || $view.filters.location || $view.filters.from || $view.filters.to}
+    <button class="plain" on:click={()=>$view.filters=defaultFilters()}>Clear filters</button>
    {/if}
-   <button class="plain" on:click={()=>{range={...filters};dates.showModal()}}>
+   <button class="plain" on:click={()=>{range={...$view.filters};dates.showModal()}}>
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M7 2v6M17 2v6"/></svg>
-    {filters.from || filters.to ? (filters.field==='due'?'Due':'Created')+' · '+(filters.from||'Any')+' – '+(filters.to||'Any') : 'Filter dates'}
+    {$view.filters.from || $view.filters.to ? ($view.filters.field==='due'?'Due':'Created')+' · '+($view.filters.from||'Any')+' – '+($view.filters.to||'Any') : 'Filter dates'}
    </button>
   </div>
-  {#each shown as work (work.id)}
+   {/if}
+   <div class="outline">
+    {#each shown as work (work.id)}
+     <div>
+      <a class="treehead" href={workHref(work.id)}>{work.commit.status === 'Completed' ? '✓' : '●'} {work.title}</a>
+      {#if $view.expanded.has(work.id)}
+      {#each work.tasks as {entry,depth}}
+       <div class="twig" style:margin-left={8+Math.min(depth,5)*14+'px'}>
+        <a href={subtaskHref(work.id,entry.id)}>{entry.status==='Completed'?'✓ ':''}{enterName(entry)}</a>
+       </div>
+      {/each}
+      {/if}
+     </div>
+    {/each}
+   </div>
+   {#if visibleSets.length && !shown.length}
+    <p role="status">No Work Sets match these filters.</p>
+    {#if !$view.filtersOpen}<button on:click={()=>$view.filters=defaultFilters()}>Clear filters</button>{/if}
+   {/if}
+  </section>
+  {:else}
+   {@const work = selected}
    {@const estimate = work.commit.timing?.estimatedMinutes}
    {@const workspace = work.draft.revision.document_id}
    <article class="project" id={work.id}>
     <div class="projecthead">
      <div>
       <div class="eyebrow">{[...work.locations,...work.tags].join(' · ') || work.draft.title}</div>
-      <h2>{work.title}</h2>
+      <h1>{work.title}</h1>
       <p>{work.root.notes || work.draft.title}</p>
       {#if work.draft.meta?.onboarding}<a href={taskUrl(workspace,work.root.id)}>Original instructions</a>{/if}
      </div>
@@ -140,24 +216,38 @@
       <div><span class="eyebrow">Due</span><strong>{work.due?dateLabel(work.due):'No date'}</strong></div>
      </div>
     </div>
-    <div class="row spread story">
-     <span>{work.commit.storyTitle || 'One story for this Work Set'}</span>
-     <a class="main" href={storyUrl(workspace,work.commit.id)+'&from=todos'}>{work.commit.storyTitle || work.commit.storyMarkdown?'Edit':'Draft'} Work Set story</a>
-    </div>
-    {#each work.tasks as {entry} (entry.id)}
-     <CommitmentTask {entry} anchor={work.id+'-'+entry.id} {busy} persist={edit=>persist(work,entry.id,edit)}/>
-    {/each}
+    {#if work.commit.status === 'Completed' || hasStoryDraft(work.commit)}
+     <div class="row spread story">
+      <div>
+       {#if work.commit.status === 'Completed'}
+        <strong role="status">✓ Work Set complete</strong>
+       {/if}
+       {#if work.commit.storyTitle}<p>{work.commit.storyTitle}</p>{/if}
+      </div>
+      <a class="main" href={storyUrl(workspace,work.commit.id)+'&from=workset'}>{hasStoryDraft(work.commit)?'Edit Story':'Draft Story'}</a>
+     </div>
+    {/if}
+    {#if work.tasks.some(t => t.entry.status === 'Completed')}
+     <div class="row task-options">
+      <button aria-pressed={$view.showCompleted} on:click={()=>$view.showCompleted=!$view.showCompleted}>{$view.showCompleted?'✓ ':''}Display completed tasks</button>
+     </div>
+    {/if}
+     {#each work.tasks.filter(t=>$view.showCompleted || t.entry.status !== 'Completed') as {entry} (entry.id)}
+      <a class="task-link" href={subtaskHref(work.id,entry.id)}>
+       <span>{enterName(entry)}</span>
+       <span class="task-status"><EnterStatusBadge status={entry.status}/><span aria-hidden="true">›</span></span>
+      </a>
+
+     {/each}
    </article>
-  {:else}
-   <p>No projects match these filters.</p>
-  {/each}
+  {/if}
  {:else if loading}
   <p role="status">Loading committed work…</p>
  {:else if !unavailable}
   <p>No committed work yet. Choose work in your <a href="/enter/">Idea Trees</a>.</p>
  {/if}
  <dialog bind:this={dates} aria-label="Filter dates">
-  <form on:submit|preventDefault={()=>{filters={...range};dates.close()}}>
+  <form on:submit|preventDefault={()=>{$view.filters={...range};dates.close()}}>
    <h2>Filter dates</h2>
    <label>Date field<select bind:value={range.field}><option value="due">Due date</option><option value="created">Date created</option></select></label>
    <label>From<input type="date" bind:value={range.from} max={range.to || undefined}/></label>
@@ -185,8 +275,8 @@
 .todos .eyebrow{font-size:10.5px;line-height:1.5;text-transform:uppercase;letter-spacing:1.4px;font-weight:650;color:var(--soft)}
 .todos .index{padding:15px 20px 17px;background:var(--pale);border-radius:12px}
 .todos .outline{display:grid;grid-template-columns:1fr 1fr;gap:10px 24px;margin-top:7px}
-.todos .outline button{background:none;border:0;display:flex;text-align:left;justify-content:flex-start;padding:3px 0;font-size:13px}
-.todos .outline button:hover{text-decoration:underline;text-underline-offset:3px}
+.todos .outline a{align-items:center;color:inherit;text-decoration:none;background:none;border:0;display:flex;text-align:left;justify-content:flex-start;padding:3px 0;font-size:13px}
+.todos .outline a:hover{text-decoration:underline;text-underline-offset:3px}
 .todos .outline .treehead{font-weight:650;font-size:14px;gap:8px}
 .todos .twig{position:relative;margin-left:8px;padding-left:18px}
 .todos .twig:before{content:"";position:absolute;left:0;top:0;height:100%;width:14px;border-left:1px solid var(--soft)}
@@ -200,7 +290,6 @@
 .todos .search input{margin:0;padding-left:35px;height:41px}
 .todos .project{margin-top:14px;background:var(--sheet);border:1px solid var(--edge);border-radius:13px;scroll-margin-top:6rem}
 .todos .projecthead{padding:18px 20px 15px;display:grid;grid-template-columns:1fr auto;gap:14px}
-.todos .projecthead h2{font-size:26px;margin:4px 0 6px}
 .todos .projecthead p{color:var(--soft);font-size:13px;line-height:1.55}
 .todos .facts{display:flex;align-items:center;gap:20px}
 .todos .facts strong{display:block;font-size:14px;margin-top:4px;font-weight:600;white-space:nowrap}
@@ -229,7 +318,21 @@
   .todos .hero{padding:18px 0}
   .todos .projecthead,.todos .index{padding:14px}
   .todos .story{padding:0 14px 14px}
-  .todos .projecthead h2{font-size:23px}
  }
- @media(pointer:coarse){.todos button,.todos .outline button{min-height:44px}.todos input,.todos select{font-size:16px}}
+ @media(pointer:coarse){.todos button,.todos .outline a{min-height:44px}.todos input,.todos select{font-size:16px}}
+ .todos .options{margin-top:10px;gap:6px}
+ .todos .options button{font-size:12px;padding:7px 10px}
+ .todos .options button[aria-pressed=true]{background:var(--brand);color:var(--on)}
+ .todos .options button:disabled{opacity:.5;cursor:default}
+ .todos .back{padding:18px 0 4px;gap:16px}
+ .back a,.task-link{color:var(--brand);text-decoration:none}
+ .back a:hover,.task-link:hover{text-decoration:underline}
+ .todos .task-options{padding:0 20px 16px}
+ .todos .task-options button[aria-pressed=true]{background:var(--pale)}
+ .task-link{display:flex;align-items:center;justify-content:space-between;gap:12px;border-top:1px solid var(--edge);padding:14px 20px;font-weight:600}
+ .task-status{display:flex;align-items:center;gap:10px;white-space:nowrap}
+ .task-link:hover{background:var(--pale)}
+ .single{overflow:hidden}
+ .todos .finished{margin:12px 0 18px;padding:20px;background:var(--pale);border-radius:12px;gap:16px}
+ .todos .finished p{margin-top:6px;color:var(--soft)}
 </style>

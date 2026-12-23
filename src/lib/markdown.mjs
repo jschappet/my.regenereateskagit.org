@@ -14,3 +14,22 @@ export function markdownImages(source) {
   .filter(child => child.type === 'image')
   .map(child => ({ url: String(child.attrGet('src') ?? ''), description: child.content })));
 }
+
+// Question fields and task excerpts contain prose, never image or formatting syntax.
+export function storyText(source) {
+ return markdown.parse(source, {}).flatMap(token => {
+  if (token.type === 'fence' || token.type === 'code_block') return [token.content.trimEnd()];
+  if (token.type !== 'inline') return [];
+  const text = token.children.map(child => {
+   if (child.type.endsWith('break')) return '\n';
+   return child.type === 'text' || child.type === 'code_inline' ? child.content : '';
+  }).join('');
+  return text ? [text] : [];
+ }).join('\n\n');
+}
+
+export function storyHeadings(source) {
+ return markdown.parse(source, {}).filter(token =>
+  token.type === 'heading_open' && token.tag === 'h2' && token.level === 0
+ ).map(token => token.map[0]);
+}

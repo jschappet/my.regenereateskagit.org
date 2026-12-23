@@ -1,6 +1,7 @@
 import test from 'node:test';
+import {reopenIncompleteParents, workSetStatuses} from '../src/routes/enter/entry-status.ts';
 import assert from 'node:assert/strict';
-import {committedTasks, defaultFilters, filteredWork, updateTask} from '../src/routes/todos/commitments.ts';
+import {visibleProjects, committedTasks, defaultFilters, filteredWork, updateTask} from '../src/routes/todos/commitments.ts';
 
 const entries = [
  {id:1,parentId:null,status:'In Progress'},
@@ -37,9 +38,20 @@ test('photos, research and responses stay with their task and preserve the Work 
  assert.equal(saved.commits[0],commit);
 });
 
-test('completion respects committed descendants and reopening preserves photos and story',()=>{
+test('completing a nested task leaves its Work Set, children and siblings open after reconciliation',()=>{
+ const source = {...tree,entries:[...entries,{id:5,parentId:1,status:'In Progress'}],
+  commits:[{...commit,results:[1,2,3,5].map(entryId=>({entryId,status:''}))}]};
+ const saved = change(source,2,{kind:'status',done:true,date:'2026-12-22'});
+ const restored = reopenIncompleteParents(saved.entries,saved.entries,undefined,saved.commits);
+ assert.deepEqual(restored.map(e=>e.status),['In Progress','Completed','In Progress','Closed','In Progress']);
+ assert.deepEqual(saved.commits[0].results.map(r=>r.status),['','done','','']);
+ assert.deepEqual(saved.commits[0].results[1].excludedDescendants,[3]);
+ assert.equal(saved.commits[0].storyMarkdown,commit.storyMarkdown);
+});
+
+test('reopening preserves photos and story',()=>{
  const complete = {kind:'status',done:true,date:'2026-12-20'};
- assert.throws(()=>change(tree,1,complete),/subtasks/);
+
  const done = change(tree,3,complete);
  assert.equal(done.commits[0].results[1].completedOn,complete.date);
  assert.throws(()=>change(done,3,{kind:'notes',value:'oops'}),/Reopen/);
@@ -66,4 +78,43 @@ test('project filters combine keyword, tag, location and inclusive dates without
  assert.deepEqual(filteredWork(work,{...f,tag:'Other'}),[]);
  assert.deepEqual(filteredWork(work,{...f,location:'Skagit'}),[a]);
  assert.deepEqual(work,[a,b]);
+});
+
+test('hide completed tasks and finished Work Sets without changing progress or losing reopen access',()=>{
+ const active = {entry:entries[0],depth:0};
+ const done = {entry:{...entries[2],status:'Completed'},depth:1};
+ const projects = [{tasks:[active,done]},{tasks:[done]}];
+ assert.deepEqual(visibleProjects(projects,false),[{tasks:[active]}]);
+ assert.deepEqual(visibleProjects(projects,true),[{tasks:[active,done]},{tasks:[done]}]);
+ assert.deepEqual(visibleProjects([projects[1]],false),[]);
+});
+
+test('completing a task saves the current research draft in the same revision',()=>{
+ const completed = change(tree,3,{kind:'status',done:true,date:'2026-12-22',notes:'**Willows**'});
+ assert.equal(completed.entries[2].md_body,'**Willows**');
+ assert.equal(completed.entries[2].status,'Completed');
+ const reopened = change(completed,3,{kind:'status',done:false,date:'2026-12-22'});
+ assert.equal(reopened.entries[2].md_body,'**Willows**');
+ assert.equal(reopened.commits[0].storyMarkdown,commit.storyMarkdown);
+});
+
+test('the last active task completes only its Work Set and reopening preserves its story',()=>{
+ const other = {id:'neighbor',startingEnterId:2,results:[{entryId:2,status:''}]};
+ const first = change({...tree,commits:[commit,other]},1,{kind:'status',done:true,date:'2026-12-22'});
+ const statuses = state => workSetStatuses(state.entries,state.commits);
+ assert.deepEqual(statuses(first).map(c=>c.status),['In Progress','In Progress']);
+ const last = change(first,3,{kind:'status',done:true,date:'2026-12-22'});
+ const saved = {...last,commits:statuses(last)};
+ assert.deepEqual(saved.commits.map(c=>c.status),['Completed','In Progress']);
+ const reopened = change(saved,3,{kind:'status',done:false,date:'2026-12-22'});
+ assert.equal(statuses(reopened)[0].status,'In Progress');
+ assert.equal(statuses(reopened)[0].storyMarkdown,commit.storyMarkdown);
+});
+
+test('reassigned and hidden tasks do not block a set, pending ones do',()=>{
+ const other = {id:'later',results:[{entryId:3,status:''}]};
+ const visible = [{...entries[0],status:'Completed'},{...entries[2],status:'Pending'}];
+ assert.equal(workSetStatuses(visible,[commit])[0].status,'In Progress');
+ assert.deepEqual(workSetStatuses(visible,[commit,other]).map(c=>c.status),['Completed','In Progress']);
+ assert.equal(workSetStatuses([], [commit])[0].status,undefined);
 });
