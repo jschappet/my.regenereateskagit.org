@@ -3,7 +3,7 @@ import type { EnterLocation } from '$lib/enter-location.mjs';
 import type { Draft } from '$lib/types';
 import { api, loadDocument, saveDocument } from '$lib/workspace';
 import { applyCommitStatuses, normalizeStatuses, reopenIncompleteParents, workSetStatuses } from './entry-status';
-import type { Entry } from './sample-tree';
+import type { Entry, EnterPhoto } from './sample-tree';
 
 export const workspaceType = 'enter_workspace';
 
@@ -33,6 +33,8 @@ export type WorkCommit = {
  results: CommitResult[];
  createdAt?: string;
  savedAt: string;
+ storyUploads?: EnterPhoto[];
+ storyGuide?: {step: number; answers: string[]; photos?: Record<number, EnterPhoto[]>} | null;
  storyTitle?: string;
  storyMarkdown?: string;
  storyLocation?: EnterLocation;

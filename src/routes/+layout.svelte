@@ -110,6 +110,10 @@
 
 
 <style>
+ @media (max-width: 390px) {
+  .topbar:not(.shortcut-topbar) { height:auto; min-height:67px; padding:.5rem; }
+  .topbar-actions { flex-wrap:wrap; justify-content:flex-end; }
+ }
  .public-report { padding:1.5rem; text-align:center; font-size:.875rem; overflow-wrap:anywhere; }
  .shortcut-topbar { flex-wrap: wrap; height: auto; min-height: 78px; gap: .5rem 1rem; padding-block: .6rem; }
  .shortcut-topbar .topbar-actions { flex-wrap: wrap; }

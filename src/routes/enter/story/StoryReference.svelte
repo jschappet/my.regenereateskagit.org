@@ -1,135 +1,118 @@
 <script lang="ts">
- import { locationLabel } from '$lib/enter-location.mjs';
- import { renderMarkdown } from '$lib/markdown.mjs';
  import { message } from '$lib/workspace';
  import type { Draft } from '$lib/types';
- import { getBranch } from '../entry-status';
- import { getVisibleEntries, workSetName, type WorkCommit, type WorkspaceTree } from '../workspaces';
- import EnterStatusBadge from '../EnterStatusBadge.svelte';
- import type { EnterPhoto, Entry } from '../sample-tree';
- import { dateLabel, enterName, taskBody } from '../task/tasks';
+ import type { Entry } from '../sample-tree';
+ import type { CommitResult } from '../workspaces';
+ import { enterName, taskBody } from '../task/tasks';
  import { openTaskNote } from '../task/task-notes';
- import { prompts } from '../reflections';
+ import { storyText } from '$lib/markdown.mjs';
+ import type { EnterPhoto } from '../sample-tree';
  import { storyPhotos } from './story-template';
 
  export let draft: Draft;
- export let tree: WorkspaceTree;
- export let commit: WorkCommit;
+ export let tasks: {entry: Entry; result: CommitResult; parent?: string}[];
  export let origin: string;
- export let insertPhoto: (photo: EnterPhoto) => void;
-
- const branchEntries = getBranch(getVisibleEntries(tree.entries, new Set(tree.trashedIds)), commit.startingEnterId);
- const byId = new Map(branchEntries.map(entry => [entry.id, entry]));
- const results = new Map(commit.results.map(result => [result.entryId, result]));
- const included = new Set([commit.startingEnterId]);
- for (const id of results.keys()) {
-  let entry = byId.get(id);
-  while (entry && !included.has(entry.id)) {
-   included.add(entry.id);
-   entry = entry.parentId === null ? undefined : byId.get(entry.parentId);
-  }
+ export let insert: (value: string, photos: EnterPhoto[]) => void;
+ let dialog: HTMLDialogElement;
+ let current: typeof tasks[number] | undefined;
+ let text = '';
+ let selected: string[] = [];
+ let note = '';
+ let error = '';
+ let loading = false;
+ let request = 0;
+ export function open() {
+  reset();
+  dialog.showModal();
  }
- const entries = results.size ? branchEntries.filter(entry => included.has(entry.id)) : branchEntries;
- const root = byId.get(commit.startingEnterId);
- const children = new Map<number, Entry[]>();
- for (const entry of entries) {
-  if (entry.parentId === null) continue;
-  const siblings = children.get(entry.parentId) ?? [];
-  siblings.push(entry);
-  children.set(entry.parentId, siblings);
+ function reset() {
+  request++;
+  current = undefined;
+  text = note = error = '';
+  selected = [];
  }
- async function readNote(entry: Entry) {
+ async function choose(task: typeof tasks[number]) {
+  current = task;
+  const id = ++request;
+  loading = true;
+  error = '';
   try {
-   return { text: (await openTaskNote({ draft, entry })).initial, error: '' };
+   const value = await openTaskNote({draft, entry: task.entry});
+   if (id === request) note = value.initial;
   } catch (cause) {
-   return { text: '', error: message(cause) };
+   if (id === request) error = message(cause);
+  } finally {
+   if (id === request) loading = false;
   }
  }
- const notes = new Map(entries.map(entry => [entry.id, readNote(entry)]));
+ function sources(entry: Entry, result: CommitResult, privateNote: string) {
+  const items = [
+   ['Completion notes', result.notes], ['Task description', taskBody(entry)],
+   ['Notes', entry.notes], ...Object.entries(entry.metadata?.reflections ?? {}),
+   ['Private note', privateNote]
+  ];
+  const excerpts = items.map(([label,value]) => [label, storyText(value ?? '')]);
+  return excerpts.filter(([,value], index) => value.trim() && excerpts.findIndex(item => item[1] === value) === index);
+ }
+ $: photos = current ? storyPhotos(current.entry, current.result, note, origin) : [];
+ $: chosen = photos.filter(photo => selected.includes(photo.url));
 </script>
 
-{#snippet photos(items: EnterPhoto[], entry: Entry)}
- {#each items as photo (photo.url)}
-  <figure>
-   <img src={photo.url} alt={photo.description} loading="lazy" />
-   <figcaption>
-    <div>{photo.description}</div>
-    <button type="button" class="button small" aria-label={`Insert ${photo.description} from ${enterName(entry)} into story`} on:click={() => insertPhoto(photo)}>Insert into story</button>
-   </figcaption>
-  </figure>
- {/each}
-{/snippet}
-
-{#snippet branch(entry: Entry)}
- {@const result = results.get(entry.id)}
- {@const body = taskBody(entry)}
- <li>
-  <details open>
-   <summary>
-    <strong>{enterName(entry)}</strong>
-    {#if result?.status === 'postponed'}
-     <span class="fine">Postponed</span>
-    {:else}
-     <EnterStatusBadge status={result?.status === 'done' ? 'Completed' : entry.status} />
-    {/if}
-   </summary>
-   {#if entry.location && locationLabel(entry.location)}<p class="fine">{locationLabel(entry.location)}</p>{/if}
-   {#if entry.tags.length}<p class="fine">{entry.tags.join(' · ')}</p>{/if}
-   {#if (entry.md_body ?? entry.body_md)?.trim()}<h3>Research Notes</h3>{/if}
-   {#if body.trim()}<div class="invitation-body">{@html renderMarkdown(body)}</div>{/if}
-   {#if entry.notes.trim() && entry.notes !== body}<div class="invitation-body">{@html renderMarkdown(entry.notes)}</div>{/if}
-   {#each prompts as prompt}
-    {@const answer = entry.metadata?.reflections?.[prompt.label]}
-    {#if answer}<p class="reflection"><strong>{prompt.label}</strong> · {prompt.stem} {answer}</p>{/if}
+<dialog bind:this={dialog} aria-labelledby="picker-title" on:close={reset}>
+ <header>
+  {#if current}<button class="button" on:click={reset}>‹ Tasks</button>{/if}
+  <h2 id="picker-title">{current ? enterName(current.entry) : 'Completed tasks'}</h2>
+  <button class="button" on:click={() => dialog.close()}>Close</button>
+ </header>
+ <section>
+ {#if current}
+  {#each sources(current.entry, current.result, note) as [label, value]}
+   <button class="source" on:click={() => text = [text, value].filter(Boolean).join('\n\n')}>
+    <strong>＋ {label}</strong><span>{value}</span>
+   </button>
+  {/each}
+  {#if loading}<p role="status">Loading private note…</p>
+  {:else if error}<p role="alert">{error}</p><button class="button" on:click={() => current && choose(current)}>Retry</button>{/if}
+  <div class="photos">
+   {#each photos as photo}
+    <label><img src={photo.url} alt="" loading="lazy" />
+     <input type="checkbox" value={photo.url} bind:group={selected} /> {photo.description}
+    </label>
    {/each}
-   {#if result?.completedOn}<p class="fine">Completed {dateLabel(result.completedOn)}</p>{/if}
-   {#if result?.actualMinutes != null}<p class="fine">{result.actualMinutes} minutes</p>{/if}
-   {#if result?.notes.trim()}
-    <h3>Completion notes</h3>
-    <div class="invitation-body">{@html renderMarkdown(result.notes)}</div>
-   {/if}
-   {@render photos(storyPhotos(entry, result, '', origin), entry)}
-   {#await notes.get(entry.id)}
-    <p class="fine" role="status">Loading task notes…</p>
-   {:then note}
-    {#if note?.error}<p class="alert" role="alert">{note.error}</p>{/if}
-    {#if note?.text.trim()}
-     <h3>Task notes</h3>
-     <div class="invitation-body">{@html renderMarkdown(note.text)}</div>
-     {@const known = new Set(storyPhotos(entry, result, '', origin).map(photo => photo.url))}
-     {@render photos(storyPhotos(entry, result, note.text, origin).filter(photo => !known.has(photo.url)), entry)}
-    {/if}
-   {/await}
-   {#if children.has(entry.id)}
-    <ul>
-     {#each children.get(entry.id) ?? [] as child (child.id)}
-      {@render branch(child)}
-     {/each}
-    </ul>
-   {/if}
-  </details>
- </li>
-{/snippet}
-
-<aside class="panel" aria-labelledby="work-reference">
- <h2 id="work-reference">{workSetName(commit, root?.interest)}</h2>
- {#if root}
-  <ul class="work-tree">{@render branch(root)}</ul>
+  </div>
+  <label>Text to add<textarea rows="5" bind:value={text}></textarea></label>
+  <small>Only the text above and checked photos will be copied into your answer.</small>
  {:else}
-  <p class="fine">The Enter for this work set is unavailable.</p>
+  {#each tasks as task}
+   <button class="source" on:click={() => choose(task)}>
+    {#if task.parent}<small>{task.parent}</small>{/if}
+    <strong>{enterName(task.entry)} ›</strong>
+    <span>{task.result.completedOn}</span>
+   </button>
+  {/each}
  {/if}
-</aside>
+ </section>
+ {#if current}
+  <footer><button class="button primary" disabled={!text.trim() && !chosen.length} on:click={() => { dialog.close(); insert(text.trim(), chosen); }}>Add to answer</button></footer>
+ {/if}
+</dialog>
 
 <style>
- .reflection { white-space:pre-wrap; color:var(--ink); margin:.5rem 0; }
- aside { overflow-wrap: anywhere; }
- h2 { margin-top: 0; }
- h3 { font-size: 1rem; }
- summary { cursor: pointer; }
- ul { list-style: none; margin: 0; padding: 0; }
- ul ul { margin-top: .5rem; padding-left: .65rem; border-left: 1px solid var(--line); }
- li + li { margin-top: .55rem; }
- figure { margin: .75rem 0; }
- img, .invitation-body :global(img) { display: block; max-width: 100%; max-height: 12rem; object-fit: contain; border-radius: 6px; }
- figcaption { margin-block: .25rem; }
+ dialog { width:min(100%,34rem); max-width:100%; max-height:88dvh; margin:auto auto 0; padding:0; border:0; border-radius:1.25rem 1.25rem 0 0; color:var(--ink); overflow-wrap:anywhere; }
+ dialog[open] { display:flex; flex-direction:column; }
+ dialog::backdrop { background:#102e2a77; }
+ header,footer { display:flex; align-items:center; gap:.5rem; padding:.85rem; }
+ header { border-bottom:1px solid var(--line); }
+ h2 { flex:1; font-size:1.1rem; margin:0; }
+ section { overflow:auto; padding:0 1rem 1rem; overscroll-behavior:contain; }
+ footer { padding-bottom:max(1rem,env(safe-area-inset-bottom)); }
+ button { min-height:44px; }
+ footer button,.source { width:100%; }
+ .source { display:grid; gap:.25rem; background:none; color:inherit; text-align:left; padding:1rem 0; border:0; border-bottom:1px solid var(--line); font:inherit; cursor:pointer; }
+ .source span { display:-webkit-box; line-clamp:3; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
+ .photos { display:grid; grid-template-columns:1fr 1fr; gap:.75rem; margin:1rem 0; }
+ input[type=checkbox] { width:auto; }
+ img { width:100%; height:7rem; object-fit:cover; border-radius:.5rem; }
+ textarea { width:100%; font-size:1rem; }
+ @media(min-width:650px){dialog {margin:auto; border-radius:1rem;}}
 </style>
