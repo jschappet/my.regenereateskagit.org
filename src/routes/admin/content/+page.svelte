@@ -188,6 +188,10 @@
      <button class="button" disabled={busy} on:click={close}>Close review</button>
     </div>
     <div class="invitation-body">{@html renderMarkdown(selected.meta?.story_markdown || selected.body_md)}</div>
+    {#if !request && validPoint(selected.meta)}
+     <p>Public location · {selected.meta.location} ({selected.meta.latitude}, {selected.meta.longitude})</p>
+     <a class="text-link" href={'https://www.openstreetmap.org/?mlat='+selected.meta.latitude+'&mlon='+selected.meta.longitude} target="_blank" rel="noopener noreferrer">Check the marker on OpenStreetMap</a>
+    {/if}
     <form on:submit|preventDefault={approve}>
      {#if request}
       <section class="request" aria-label="Private location request">

@@ -1,9 +1,7 @@
 <script lang="ts">
  import {page} from '$app/stores';
- import {isMapCopy} from '$lib/raft-flow.mjs';
  import {documents, loadingDocuments, openCreate, dirtyEditor} from '$lib/workspace';
  import {experimentDocuments} from '$lib/journey.mjs';
- import CollaboratingExperiments from '$lib/CollaboratingExperiments.svelte';
  import ExperimentMap from '$lib/ExperimentMap.svelte';
  import ExperimentWorkflow from '$lib/ExperimentWorkflow.svelte';
  import ReadOnlyExperiment from '$lib/ReadOnlyExperiment.svelte';
@@ -21,7 +19,6 @@
   }
   invitationMode=select.value;
  }
- $: experiments=$documents.filter(draft=>draft.doc_type==='experiment'&&!isMapCopy(draft));
  $: id=$page.url.searchParams.get('id')||'';
  $: parent=$documents.find(draft=>draft.revision.document_id===id&&draft.doc_type==='experiment');
  $: children=parent?experimentDocuments(parent,$documents) as Draft[]:[];
@@ -30,8 +27,7 @@
 </script>
 
 {#if !id}
- <ExperimentMap {experiments}/>
- <CollaboratingExperiments/>
+ <ExperimentMap/>
 {:else if $loadingDocuments&&!parent}
  <div class="loading-panel">Opening your experiment…</div>
 {:else if parent}

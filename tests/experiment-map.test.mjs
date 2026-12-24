@@ -2,36 +2,18 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {geoContains,geoMercator,geoPath} from 'd3';
-import {draftStoryLocations,experimentMapPlaces} from '../src/lib/experiment-map.mjs';
+import {draftStoryLocations,draftStoryPlaces} from '../src/lib/experiment-map.mjs';
 
 const point={latitude:48.42,longitude:-122.33,name:'Garden'};
 const draft=(id,doc_type,meta={})=>({revision:{document_id:id},doc_type,title:id,meta});
-const linkedStory=(id,locations)=>draft('story-'+id,'story',{
- links:[{relation:'part_of',targets:[{document_id:id}]}],workspace_locations:locations,
-});
 
-test('map pins use saved coordinates for owned experiments and group matching places',()=>{
- const first=draft('first','experiment');
- const second=draft('second','experiment');
+test('experiment locations and map copies do not create story draft pins',()=>{
  const documents=[
-  first,second,linkedStory('first',[point,point]),linkedStory('second',[point]),
-  linkedStory('other',[{latitude:48.5,longitude:-122}]),
-  linkedStory('first',[{latitude:null,longitude:-122},{latitude:92,longitude:0}]),
- ];
- assert.deepEqual(experimentMapPlaces([first,second],documents),[{
-  key:'-122.33,48.42',coordinates:[-122.33,48.42],experiments:[
-   {id:'first',title:'first',location:'Garden'},{id:'second',title:'second',location:'Garden'},
-  ],
- }]);
-});
-
-test('an existing map submission supplies a pin when the experiment has no saved coordinates',()=>{
- const experiment=draft('experiment','experiment');
- const copy=draft('copy','experiment',{journey_version:1,experiment_id:'raft-story-experiment',
-  latitude:48.42,longitude:-122.33,location:'Garden'});
- const [place]=experimentMapPlaces([experiment],[experiment,copy]);
- assert.deepEqual(place.coordinates,[-122.33,48.42]);
- assert.deepEqual(place.experiments,[{id:'experiment',title:'experiment',location:'Garden'}]);
+  draft('first','experiment',{workspace_locations:[point,{address:'Garden'}]}),
+  draft('copy','experiment',{journey_version:1,experiment_id:'raft-story-first',...point}),
+  draft('action','action',{feed_location:point}),
+ ].map(document=>({...document,submitted_by:7}));
+ assert.deepEqual(draftStoryLocations(documents,7),[]);
 });
 
 test('the bundled geography fits the watershed at desktop and mobile sizes',()=>{
@@ -55,16 +37,6 @@ test('the bundled geography fits the watershed at desktop and mobile sizes',()=>
  }
 });
 
-test('address-only locations are discoverable even when another saved location already has a pin',async()=>{
- const {unmappedExperimentLocations}=await import('../src/lib/experiment-map.mjs');
- const experiment=draft('first','experiment');
- const missing={name:'Second garden',address:'1800 Continental Pl',latitude:null,longitude:null};
- const story=linkedStory('first',[point,missing]);
- assert.deepEqual(unmappedExperimentLocations([experiment],[experiment,story]),[
-  {experiment,document:story,location:missing,index:1},
- ]);
-});
-
 test('community locations stay separate from personal pins even at the same coordinates',async()=>{
  const {communityMapPlaces}=await import('../src/lib/experiment-map.mjs');
  const [place]=communityMapPlaces([
@@ -75,8 +47,8 @@ test('community locations stay separate from personal pins even at the same coor
  assert.equal(place.key,'community:-122.33,48.42');
  assert.equal(place.coordinateKey,'-122.33,48.42');
  assert.equal(place.community,true);
- assert.equal(place.experiments.length,2);
- assert.equal(place.experiments[0].href,'/view/?id=experiment');
+ assert.equal(place.stories.length,2);
+ assert.equal(place.stories[0].href,'/view/?id=experiment');
 });
 
 test('located Enter stories appear with private draft links and address-only stories remain discoverable',()=>{
@@ -96,9 +68,9 @@ test('located Enter stories appear with private draft links and address-only sto
  assert.equal(stories[1].point,undefined);
  assert.equal(stories[1].entry.location,'Mount Vernon, WA');
  const experiment={...draft('experiment','experiment'),meta:{workspace_locations:[point]}};
- const [place]=experimentMapPlaces([experiment],[experiment],stories);
- assert.deepEqual(place.experiments.map(entry=>entry.title),['experiment','A garden story','First sprouts']);
- assert.equal(place.experiments[1].href,'/enter/story/?workspace=a&commit=written');
+ const [place]=draftStoryPlaces(draftStoryLocations([experiment,workspace],7));
+ assert.deepEqual(place.stories.map(entry=>entry.title),['A garden story','First sprouts']);
+ assert.equal(place.stories[0].href,'/enter/story/?workspace=a&commit=written');
  assert.deepEqual(draftStoryLocations([workspace],undefined),[]);
 });
 
@@ -111,7 +83,7 @@ test('reviewed stories at one location are separated by ownership and own storie
   {id:'others',title:'Community story',is_mine:false,...point}
  ],[ownStory]);
  assert.equal(mine.community,false);
- assert.equal(mine.experiments[0].href,ownStory.entry.href);
+ assert.equal(mine.stories[0].href,ownStory.entry.href);
  assert.equal(others.community,true);
  assert.notEqual(mine.key,others.key);
 });

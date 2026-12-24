@@ -3,24 +3,20 @@
  import 'maplibre-gl/dist/maplibre-gl.css';
  import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
  import {api,documents,session} from './workspace';
- import {documentUrl} from './document-links.mjs';
- import {communityMapPlaces,draftStoryLocations,experimentMapPlaces,unmappedExperimentLocations,validPoint} from './experiment-map.mjs';
+ import {communityMapPlaces,draftStoryLocations,draftStoryPlaces,validPoint} from './experiment-map.mjs';
 
- /** @type {import('./types').Draft[]} */
- export let experiments;
-
+ export let presentation = false;
  const maxZoom=16;
  let container, map, bounds, error='', selected='', width=0, height=0;
  let ready=false, view=0, minZoom=0, zoomLevel=0;
  let community=[], communityError='';
 
- $: stories=draftStoryLocations($documents,$session.profile?.user?.id);
+ $: stories=presentation ? [] : draftStoryLocations($documents,$session.profile?.user?.id);
  $: reviewedKeys=new Set(community.filter(record=>record.is_mine&&record.story_key&&validPoint(record)).map(record=>record.story_key));
  $: drafts=stories.filter(story=>!reviewedKeys.has(story.publicationKey));
  $: unpinnedStories=drafts.filter(story=>!validPoint(story.point));
- $: ownPlaces=experimentMapPlaces(experiments,$documents,drafts);
- $: places=[...ownPlaces,...communityMapPlaces(community,stories)];
- $: unmapped=unmappedExperimentLocations(experiments,$documents);
+ $: ownPlaces=draftStoryPlaces(drafts);
+ $: places=[...ownPlaces,...communityMapPlaces(presentation ? community.map(record=>({...record,is_mine:false})) : community,stories)];
  $: current=places.find(place=>place.key===selected);
  $: pins=projectPlaces(ready?map:null,places,width,height,view);
 
@@ -108,7 +104,7 @@
  }
 </script>
 
-<section class="panel experiment-map" data-phase="mapping" aria-label="Experiments and story drafts map">
+<section class="panel experiment-map" class:presentation data-phase="mapping" aria-label="Stories and story drafts map">
  <div class="map-header">
   <div><h2>Map view</h2><p>Skagit watershed</p></div>
   <div class="map-controls" role="group" aria-label="Map zoom">
@@ -121,10 +117,10 @@
  <div class="map-stage" bind:clientWidth={width} bind:clientHeight={height}>
   <div class="map-canvas" bind:this={container}></div>
   {#each pins as {place,area,point:[x,y]} (place.key)}
-   <button type="button" class="map-pin" class:community={place.community} class:approximate={!!area} style:width={area ? area[0]+'px' : undefined} style:height={area ? area[1]+'px' : undefined} class:story-pin={place.experiments.every(entry=>entry.storyDraft)} style:left={x+'px'} style:top={y+'px'} aria-pressed={selected===place.key}
-    aria-label={(area?'Approximate area: ':place.community?'Others: ':'Mine: ')+place.experiments.map(experiment=>experiment.title).join(', ')}
+   <button type="button" class="map-pin" class:community={place.community} class:approximate={!!area} style:width={area ? area[0]+'px' : undefined} style:height={area ? area[1]+'px' : undefined} class:story-pin={place.stories.every(entry=>entry.storyDraft)} style:left={x+'px'} style:top={y+'px'} aria-pressed={selected===place.key}
+    aria-label={(area?'Approximate area: ':place.community?'Others: ':'Mine: ')+place.stories.map(story=>story.title).join(', ')}
     on:click={()=>{selected=selected===place.key?'':place.key;}}>
-    <span aria-hidden="true">{area?'':place.experiments.length>1?place.experiments.length:place.community?'○':place.experiments[0].storyDraft?'✦':'◆'}</span>
+    <span aria-hidden="true">{area?'':place.stories.length>1?place.stories.length:place.community?'○':place.stories[0].storyDraft?'✦':'◆'}</span>
    </button>
   {/each}
   {#if error}<p class="map-status" role="status">{error}</p>
@@ -133,35 +129,30 @@
 
  <div class="map-legend" aria-label="Map legend">
   <span><i class="basin-swatch" aria-hidden="true"></i> Skagit watershed</span>
-  <span><b aria-hidden="true">◆</b> Mine</span>
+  {#if !presentation}<span><b aria-hidden="true">◆</b> Mine</span>{/if}
   {#if stories.length}<span><b class="story-pin" aria-hidden="true">✦</b> Your story drafts</span>{/if}
-  <span><b class="community" aria-hidden="true">○</b> Others</span>
+  <span><b class="community" aria-hidden="true">○</b> {presentation ? "Published stories" : "Others"}</span>
   {#if places.some(place=>place.approximate)}<span>Shaded areas indicate approximate locations</span>{/if}
  </div>
  {#if communityError}<p class="fine" role="status">{communityError}</p>{/if}
  {#if current}
-  <ul class="map-selection" aria-label="Items at this location">
-   {#each current.experiments as experiment (experiment.id)}
-    <li><a class="text-link" href={experiment.href??('/experiments/?id='+encodeURIComponent(experiment.id))}>{experiment.title}</a>
-     {#if experiment.storyDraft}<span>Story draft</span>{/if}
-     {#if experiment.location}<span>{experiment.location}</span>{/if}</li>
+  <ul class="map-selection" aria-label="Stories at this location">
+   {#each current.stories as story (story.id)}
+    <li><a class="text-link" href={story.href}>{story.title}</a>
+     {#if story.storyDraft}<span>Story draft</span>{/if}
+     {#if story.location}<span>{story.location}</span>{/if}</li>
    {/each}
   </ul>
- {:else if !ownPlaces.length&&!unmapped.length&&!unpinnedStories.length}
-  <p class="fine">Add coordinates to an experiment’s location to see it here.</p>
+ {:else if !places.length&&!unpinnedStories.length}
+  <p class="fine">{presentation ? 'Approved stories will appear here.' : 'Add a location to a story to see it here.'}</p>
  {/if}
- {#if unmapped.length || unpinnedStories.length}
+ {#if unpinnedStories.length}
   <div class="map-unmapped">
    <h3>Saved locations without pins</h3>
-   <p class="fine">Open a location to edit its address and place it on your map.</p>
+   <p class="fine">Open a story and choose Review to update its location.</p>
    <ul class="map-selection">
     {#each unpinnedStories as {entry} (entry.id)}
      <li><a class="text-link" href={entry.href}>{entry.title}</a><span>Story draft · {entry.location}</span></li>
-    {/each}
-    {#each unmapped as entry (entry.document.revision.document_id+':'+entry.index)}
-     <li>
-      <a class="text-link" href={documentUrl(entry.document.revision.document_id,$documents)}>{entry.location.name||entry.location.address} · {entry.experiment.title}</a>
-     </li>
     {/each}
    </ul>
   </div>
@@ -173,6 +164,8 @@
  .map-pin.approximate { min-width: 5px; min-height: 5px; padding: 0; border-radius: 1px; background: #38864e55; border: 1px solid #286341; box-shadow: none; }
  .map-pin.community.approximate { background: #f0c84d66; border-color: #8b690d; }
 
+ .presentation .map-pin.approximate { min-width:22px; min-height:22px; border-radius:50%; background:#f0c84daa; border:2px solid #584011; }
+ .presentation .map-stage { height:clamp(300px,58vh,850px); }
  .basin-swatch{display:inline-block;width:.8em;height:.8em;border:2px solid #435532;border-radius:2px}
  .experiment-map{margin-bottom:28px}
  .map-header{display:flex;justify-content:space-between;align-items:end;gap:12px;flex-wrap:wrap;margin-bottom:14px;padding:10px 12px;border-radius:6px;background:var(--phase-surface);border-inline-start:3px solid var(--phase-accent)}

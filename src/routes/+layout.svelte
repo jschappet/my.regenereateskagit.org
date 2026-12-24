@@ -26,7 +26,7 @@
  function isCurrent(path: string, pathname: string) {
   return path === '/' ? pathname === '/' : pathname.startsWith(path);
  }
- $: publicPage = ['/join/','/invitations','/shares','/view','/forgot-password','/reset-password'].some(path=>$page.url.pathname.startsWith(path));
+ $: publicPage = ['/spot/','/join/','/invitations','/shares','/view','/forgot-password','/reset-password'].some(path=>$page.url.pathname.startsWith(path));
  $: tagPreview = $page.url.pathname === '/tag-widget/';
  $: landingPage = $page.url.pathname === '/';
  $: enterPage = $page.url.pathname.startsWith('/enter/');
