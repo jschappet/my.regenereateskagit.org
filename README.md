@@ -51,6 +51,10 @@ registered Heron host identity and account membership before real sign-in/conten
 access works. Public-site permissions are not inherited. This change does not
 insert a host or grant roles in any database.
 
+## Storming the Sound
+
+See the [one-story presentation runbook and temporary workflow decisions](STORMING-THE-SOUND.md) for the event scope, QR code, reviewer process and refactor backlog.
+
 ## Work Set onboarding
 
 Deploy Heron with migration `2026-12-20-000001_work_set_onboarding` before

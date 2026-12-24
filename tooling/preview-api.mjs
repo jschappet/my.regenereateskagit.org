@@ -58,6 +58,10 @@ export function previewApi(){
  const publicRoutes=[['invitation_open','GET','/api/experiment-invitations/{id}'],['invitation_join','POST','/api/experiment-invitations/{id}/accept'],['experiment_view','GET','/api/experiments/{id}/view'],['share_respond','POST','/api/shares/{id}/responses'],['share_view','GET','/api/shares/{id}'],['share_preview','GET','/api/shares/{id}/preview'],['share_follow','POST','/api/shares/{id}/follow'],['member_password_reset_request','POST','/api/auth/password-reset/request'],['member_password_reset_complete','POST','/api/auth/password-reset/complete'],['invitation_view','GET','/api/invitations/{id}'],['invitation_respond','POST','/api/invitations/{id}/respond'],['invitation_follow','POST','/api/invitations/{id}/follow'],['invitation_setup','POST','/api/invitations/{id}/setup'],['login','POST','/api/auth/login'],['logout','POST','/api/auth/logout'],['profile_json','GET','/api/profile']];
  const memberRoutes=[['invitation_close','POST','/api/experiment-invitations/experiment/{experiment}/groups/{group}/close'],['invitation_definition_list','GET','/api/experiment-invitations/experiment/{id}'],['invitation_definition_save','POST','/api/experiment-invitations/experiment/{id}'],['invitation_member_remove','DELETE','/api/experiment-invitations/experiment/{experiment}/groups/{group}/members/{person}'],['experiment_view_settings','GET','/api/experiments/{id}/visibility'],['experiment_view_publish','POST','/api/experiments/{id}/visibility'],['upload','POST','/api/upload'],['share_create','POST','/api/shares/create'],['share_current','GET','/api/shares/document/{id}'],['share_revoke','POST','/api/shares/{id}/revoke'],['member_ledger_summary','GET','/api/member/ledger-summary'],['invitation_send','POST','/api/invitations/send'],['invitation_sent','GET','/api/invitations/sent/{id}'],['content_list','GET','/api/drafts/list'],['content_document','GET','/api/drafts/document/{document_id}'],['content_get','GET','/api/drafts/get/{id}'],['content_create','POST','/api/drafts/create'],['content_update','POST','/api/drafts/update/{id}'],['content_history','GET','/api/drafts/get/{id}/history'],['content_revision','GET','/api/drafts/get/{id}/revisions/{revision_id}'],['content_restore','POST','/api/drafts/get/{id}/restore'],['content_graph','GET','/api/drafts/graph'],['content_work','GET','/api/drafts/get/{id}/work'],['content_record_work','POST','/api/drafts/get/{id}/work'],['content_work_markdown','GET','/api/drafts/get/{id}/work.md']];
  function graph(){const all=[...docs.values()];const edges=[],references=[];for(const doc of all)for(const link of doc.meta?.links||[])for(const target of link.targets){references.push({source:doc.revision.document_id,relation:link.relation,target});if(docs.has(target.document_id))edges.push({id:doc.revision.document_id+target.document_id+link.relation,from:doc.revision.document_id,to:target.document_id,relation:link.relation,source_revision_id:doc.revision.revision_id});}return {nodes:all.map(d=>({id:d.revision.document_id,title:d.title,node_type:d.doc_type,revision_id:d.revision.revision_id})),edges,references,work};}
+ publicRoutes.push(['onboarding_defaults','GET','/api/auth/onboarding/defaults'],['register_new_user','POST','/api/auth/register']);
+ memberRoutes.push(['experiment_workspace_ready','GET','/api/drafts/experiment-workspace'],
+  ['content_submit','POST','/api/drafts/{id}/submit'],['content_approve','POST','/api/drafts/{id}/approve'],
+  ['member_experiment_map','GET','/api/member/experiment-map']);
  return {name:'raft-local-preview-api',apply:'serve',configureServer(server){server.middlewares.use(async(req,res,next)=>{
   if(!req.url?.startsWith('/api/'))return next();const url=new URL(req.url,'http://localhost');const chunks=[];
   for await(const chunk of req)chunks.push(chunk);
@@ -111,7 +115,9 @@ export function previewApi(){
    if(action==='follow')return respond({following_requested:true});
   }
   if(url.pathname==='/api/config/capabilities')return respond([...publicRoutes,...signedIn?memberRoutes:[]].map(([key,method,url])=>({key,method,url,auth:!publicRoutes.some(r=>r[0]===key)})));
-  if(url.pathname==='/api/profile')return respond({authenticated:signedIn,user:signedIn?{id:previewUser,display_name:previewUser===7?'Jamie Rivers':'Sam Green'}:null,roles:signedIn?['member']:[],preview:true});
+  if(url.pathname==='/api/auth/onboarding/defaults')return respond([{work_set:'landscape',revision:'landscape-v1',title:'Record a Story of Your Landscape',tag:'onboarding-default',instructions:['Choose a place you know.']}]);
+  if(url.pathname==='/api/auth/register')return respond({message:'Preview only. No account created or email sent.'});
+  if(url.pathname==='/api/profile')return respond({authenticated:signedIn,user:signedIn?{id:previewUser,display_name:previewUser===7?'Jamie Rivers':'Sam Green'}:null,roles:signedIn?(previewUser===7?['member','reviewer']:['member']):[],preview:true});
   if(url.pathname==='/api/auth/login'){signedIn=true;previewUser=body.username==='guest'?8:7;return respond({message:'Signed into local preview'});}
   if(url.pathname==='/api/auth/password-reset/request')return respond({message:'Sample workspace: no email was sent. Real accounts receive a private reset link.'});
   if(url.pathname==='/api/auth/password-reset/complete')return respond({message:'Password reset links are available only for real accounts.'},400);
@@ -163,6 +169,27 @@ export function previewApi(){
    for(const edge of graph().edges){const source=docs.get(edge.from),target=docs.get(edge.to);if(source&&target)add('document:'+source.doc_type,'document:'+target.doc_type,edge.relation,'relationship');}
    for(const entry of work){const target=docs.get(entry.to_entity);if(target)add('person','document:'+target.doc_type,'work','event');}
    const all=[...links.values()];return respond({nodes:[...counts].map(([id,count])=>({id,count})),links:all,entity_count:[...counts.values()].reduce((a,b)=>a+b,0),relationship_count:all.filter(l=>l.kind==='relationship').reduce((a,l)=>a+l.count,0),event_count:all.filter(l=>l.kind==='event').reduce((a,l)=>a+l.count,0)});
+  }
+  if(url.pathname==='/api/config/story-prompts/draft')return respond({draft:null,published:null});
+  if(url.pathname==='/api/drafts/experiment-workspace')return respond({});
+  if(url.pathname==='/api/member/experiment-map')return respond([...docs.values()]
+   .filter(d=>d.status==='approved'&&d.meta?.journey_version===1)
+   .map(d=>({id:d.revision.document_id,title:d.title,latitude:d.meta.latitude,longitude:d.meta.longitude,
+    location_precision:d.meta.location_precision,is_mine:d.submitted_by===previewUser,
+    story_key:d.submitted_by===previewUser?d.meta.experiment_id:null})));
+  const transition=url.pathname.match(/^\/api\/drafts\/(\d+)\/(submit|approve)$/);
+  if(transition){
+   const id=rowToDocument.get(Number(transition[1])),doc=docs.get(id);
+   const approval=transition[2]==='approve';
+   if(!doc||doc.id!==Number(transition[1]))return respond({message:'Stale draft'},409);
+   if(approval ? previewUser!==7||doc.status!=='submitted' : !['draft','changes_requested'].includes(doc.status))
+    return respond({message:'Review action unavailable'},403);
+   const meta={...doc.meta};
+   if(approval&&meta.private_story_location){
+    if(!body.story_location)return respond({message:'Confirm the public location.'},400);
+    Object.assign(meta,body.story_location,{location:body.story_location.label,location_precision:meta.private_story_location.precision});
+   }
+   return respond(save({...doc,meta,status:approval?'approved':'submitted'},id,doc));
   }
   if(url.pathname==='/api/drafts/list')return respond({drafts:[...docs.values()].reverse(),meta:{total:docs.size}});
   if(url.pathname==='/api/drafts/graph')return respond(graph());

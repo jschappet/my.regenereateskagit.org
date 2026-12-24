@@ -10,6 +10,8 @@
  const invited = params.has('invitation');
  const invitation_id = params.get('invitation') ?? '';
  let login = params.get('verified') === '1';
+ // TODO(STS-refactor): carry the event destination on the verified invitation instead.
+ let returnToSpot = false;
  let error = params.has('error') ? 'This verification link is invalid or expired. Check your latest email.' : '';
  let username = '', email = '', password = '', passcode = '';
  let busy = false, sent = false;
@@ -17,6 +19,9 @@
  let selected: Source | undefined;
 
  onMount(() => {
+  if (login && !invited) {
+   try { returnToSpot = Number(localStorage.getItem('sts-return-until')) > Date.now(); } catch {}
+  }
   if (!invited && !login && !error) void loadChoices();
  });
 
@@ -57,7 +62,10 @@
    if (login) {
     const result = await api.call<{onboarded:boolean}>('login', {}, new URLSearchParams({username:username.trim(), password}));
     if (invited && !result?.onboarded) await openExisting();
-    else window.location.replace('/todos/');
+    else if (returnToSpot) {
+     try { localStorage.removeItem('sts-return-until'); } catch {}
+     window.location.replace('/spot/');
+    } else window.location.replace('/todos/');
    } else if (selected) {
     const onboarding = invited ? {invitation_id, passcode} : {default_id:selected.revision};
     await api.call('register_new_user', {}, {username:username.trim(), email:email.trim(), password, onboarding});
@@ -88,7 +96,7 @@
   <h1>You’re signed in</h1><a href="/todos/">Open Todo List</a>
  {:else if login || selected}
   <h1>{login ? 'Sign in' : 'Create your account'}</h1>
-  {#if login && !invited}<p>Email verified. Sign in to open your Todo List.</p>{/if}
+  {#if login && !invited}<p>Email verified. Sign in to open {returnToSpot ? 'your Skagit story' : 'your Todo List'}.</p>{/if}
   {#if selected}<Instructions source={selected}/>{/if}
   <form on:submit|preventDefault={submit}>
    <label>Username<input required maxlength="100" autocomplete="username" bind:value={username}/></label>
@@ -111,6 +119,7 @@
   {/each}
  {/if}
  {#if error}<p role="alert" class="alert">{error}</p>{/if}
+ {#if login && !invited}<a class="text-link" href="/spot/">Storming the Sound — sign in to share a favorite spot</a>{/if}
  <a class="text-link" href="/">Back to workspace</a>
  </section>
 </main>
