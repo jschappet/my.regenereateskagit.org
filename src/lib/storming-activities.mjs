@@ -4,8 +4,8 @@ export const activities = [
   slug:'spot', id:'storming-the-sound', label:'A favorite spot',
   title:'Tell us about your favorite spot in Skagit',
   description:'Share a place you love and what makes it special.',
-  field:'Favorite spot', placeholder:'A place in Skagit',
-  prompt:'Describe a moment there or what makes this place special.'
+  field:'Please name your place in Skagit.', placeholder:'A place in Skagit',
+  prompt:'Please share a picture of one of your favorite places. Please describe what makes this space special for you.'
  },
  {
   slug:'attention', id:'storming-the-sound-attention', label:'A spot that needs attention',

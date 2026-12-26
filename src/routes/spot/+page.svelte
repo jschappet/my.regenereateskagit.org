@@ -55,8 +55,7 @@
 
 <svelte:head><title>Storming the Sound · Regenerate Skagit</title></svelte:head>
 <main class:wide={map}>
- <header><a href="/spot/">✳ Regenerate Skagit</a><a href="/spot/?share">Share activity</a></header>
- <p class="event">Storming the Sound</p>
+ <header><a href="/spot/">✳ Regenerate Skagit</a><a href="/spot/?share">Invite a Friend</a></header>
  {#if share}
   <h1>Choose your Skagit story</h1>
   <img src="/spot-qr.svg" alt="Scan to open the story choices" />
@@ -137,7 +136,6 @@
  header,footer {display:flex;justify-content:space-between;align-items:center;padding:.75rem 0;border-bottom:1px solid var(--line)}
  footer {border-top:1px solid var(--line);border-bottom:none;margin-top:2rem}
  a,.text-button {font-size:.9rem;font-weight:600;color:#315a42;text-decoration:underline;text-underline-offset:3px}
- .event {margin:1rem 0 .5rem;font-size:.8rem;text-transform:uppercase;letter-spacing:.12em;font-weight:700}
  h1 {font-size:clamp(2rem,7vw,3rem);letter-spacing:-.03em}
  main :global(.button) {min-height:44px;white-space:normal;font-size:.925rem}
  main :global(label) {font-size:1rem}
