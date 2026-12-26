@@ -3,12 +3,12 @@
 import {mapLocation} from '../../lib/enter-location.mjs';
 import {answerSource} from '../../lib/story-title.mjs';
 
-export const activity = 'Tell us about your favorite spot in Skagit';
-export const workId = 'storming-the-sound';
+import {activities} from '../../lib/storming-activities.mjs';
 export const shortLink = 'https://my.regenerateskagit.org/spot/';
 
 /** @returns {import('../enter/workspaces').WorkspaceTree & {commits: import('../enter/workspaces').WorkCommit[]}} */
-export function eventTree(title, story, point, now) {
+export function eventTree(title, story, point, now, item = activities[0]) {
+ const {title:activity,id:workId}=item;
  const name = title.trim();
  return {
   version:1, workSetStatuses:true, trashedIds:[],

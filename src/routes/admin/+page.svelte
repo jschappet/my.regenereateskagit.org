@@ -11,7 +11,7 @@
 {#if reviewer}
  <div class="row wrap">
   <a class="button primary" href="/admin/content/">Manage Content</a>
-  {#if admin}<a class="button" href="/admin/drafts/">Draft administration</a>{/if}
+  {#if admin}<a class="button" href="/admin/uploads/">Uploads</a><a class="button" href="/admin/drafts/">Draft administration</a>{/if}
  </div>
 {:else}
  <p class="panel">This page requires administrator or reviewer access for this site.</p>

@@ -16,8 +16,17 @@ const copy=value=>JSON.parse(JSON.stringify(value));
 export function previewApi(){
  let signedIn=true,previewUser=7,nextId=100,version=1000;const docs=new Map(),revisions=new Map(),rowToDocument=new Map();
  const date=new Date();const at=days=>{const d=new Date(date);d.setDate(d.getDate()+days);d.setHours(17,30,0,0);return d.toISOString();};
- function save(input,documentId,previous=null){const id=++nextId;const revision={draft_id:id,document_id:documentId,revision_id:uid(++version),previous_revision_id:previous?.revision.revision_id||null,revision_number:(previous?.revision.revision_number||0)+1,saved_at:new Date().toISOString().slice(0,-1).replace('T',' '),saved_by:7,change_kind:previous?'edit':'create',schema_version:1};const doc={...copy(input),...previewTags(input),id,status:input.status||'draft',submitted_by:7,author:'Jamie Rivers',revision};docs.set(documentId,doc);rowToDocument.set(id,documentId);revisions.set(documentId,[...(revisions.get(documentId)||[]),copy(doc)]);return doc;}
- const uploadedPhotos = new Map();
+ const uploadedPhotos = new Map(), uploads = new Map();
+ const uploadTime=()=>new Date().toISOString().slice(0,19).replace('T',' ');
+ const uploadRoutes=[['upload_list','GET','/api/upload/admin'],['upload_review','POST','/api/upload/admin/{id}/review'],['upload_remove','DELETE','/api/upload/admin/{id}']];
+ function save(input,documentId,previous=null){const id=++nextId;const revision={draft_id:id,document_id:documentId,revision_id:uid(++version),previous_revision_id:previous?.revision.revision_id||null,revision_number:(previous?.revision.revision_number||0)+1,saved_at:new Date().toISOString().slice(0,-1).replace('T',' '),saved_by:7,change_kind:previous?'edit':'create',schema_version:1};const doc={...copy(input),...previewTags(input),id,status:input.status||'draft',submitted_by:7,author:'Jamie Rivers',revision};docs.set(documentId,doc);
+ for(const row of uploads.values()){
+  if(row.removed_at||row.document_id||!JSON.stringify(input).includes(row.file_path))continue;
+  row.document_id=documentId;
+  if(doc.doc_type==='enter_workspace')row.sheet_id=JSON.parse(doc.details).entries?.[0]?.metadata?.sheetId??null;
+ }
+ rowToDocument.set(id,documentId);revisions.set(documentId,[...(revisions.get(documentId)||[]),copy(doc)]);return doc;}
+
  const child=(n,type,title,body,parent,meta={})=>save({doc_type:type,title,body_md:body,meta:{workspace_version:1,...meta,links:[{relation:'part_of',targets:[{document_id:uid(parent)}]}]}},uid(n));
  save({doc_type:'interest',title:'What happens to our kitchen scraps?',body_md:'## Interest\n\nI’m curious about the life that begins when we stop calling something waste.\n\n## Why it matters\n\nI’d love our household to put more back into the soil, and less into the bin.',meta:{workspace_version:1}},uid(1));
  save({doc_type:'experiment',title:'A better home for our food scraps',description:'Finding a small, workable compost routine for our kitchen, with a little help from the garden.',body_md:'A two-week experiment in making something useful from what we usually throw away.',meta:{workspace_version:1,links:[{relation:'grew_from',targets:[{document_id:uid(1),title:'What happens to our kitchen scraps?'}]}]}},uid(2));
@@ -114,10 +123,11 @@ export function previewApi(){
    if(action==='revoke'){share.active=false;return respond({});}
    if(action==='follow')return respond({following_requested:true});
   }
-  if(url.pathname==='/api/config/capabilities')return respond([...publicRoutes,...signedIn?memberRoutes:[]].map(([key,method,url])=>({key,method,url,auth:!publicRoutes.some(r=>r[0]===key)})));
-  if(url.pathname==='/api/auth/onboarding/defaults')return respond([{work_set:'landscape',revision:'landscape-v1',title:'Record a Story of Your Landscape',tag:'onboarding-default',instructions:['Choose a place you know.']}]);
+  if(url.pathname==='/api/config/capabilities')return respond([...publicRoutes,...signedIn?memberRoutes:[],...signedIn&&previewUser===7?uploadRoutes:[]].map(([key,method,url])=>({key,method,url,auth:!publicRoutes.some(r=>r[0]===key)})));
+  if(url.pathname==='/api/auth/onboarding/defaults')return respond([{work_set:'landscape',revision:'landscape-v1',title:'Record a Story of Your Landscape',tag:'onboarding-default',instructions:['Choose a place you know.']},
+   {work_set:'event',revision:'event-v1',title:'Report on an Event',tag:'onboarding-default',instructions:['Share your experience.']}]);
   if(url.pathname==='/api/auth/register')return respond({message:'Preview only. No account created or email sent.'});
-  if(url.pathname==='/api/profile')return respond({authenticated:signedIn,user:signedIn?{id:previewUser,display_name:previewUser===7?'Jamie Rivers':'Sam Green'}:null,roles:signedIn?(previewUser===7?['member','reviewer']:['member']):[],preview:true});
+  if(url.pathname==='/api/profile')return respond({authenticated:signedIn,user:signedIn?{id:previewUser,display_name:previewUser===7?'Jamie Rivers':'Sam Green'}:null,roles:signedIn?(previewUser===7?['member','reviewer','admin']:['member']):[],preview:true});
   if(url.pathname==='/api/auth/login'){signedIn=true;previewUser=body.username==='guest'?8:7;return respond({message:'Signed into local preview'});}
   if(url.pathname==='/api/auth/password-reset/request')return respond({message:'Sample workspace: no email was sent. Real accounts receive a private reset link.'});
   if(url.pathname==='/api/auth/password-reset/complete')return respond({message:'Password reset links are available only for real accounts.'},400);
@@ -140,6 +150,30 @@ export function previewApi(){
    return respond({message:'This action is unavailable in the sample workspace'},400);
   }
   if(!signedIn)return respond({message:'Sign in to continue'},401);
+  if(url.pathname.startsWith('/api/upload/admin')){
+   if(previewUser!==7)return respond({message:'Admin required'},403);
+   if(req.method==='GET'){
+    const status=url.searchParams.get('status')||'active',q=(url.searchParams.get('q')||'').toLowerCase();
+    const rows=[...uploads.values()].reverse().filter(r=>
+     (status==='active'?!r.removed_at:r.review_status===status)&&
+     [r.username,r.original_filename,r.id,r.document_id,r.sheet_id].some(v=>v?.toLowerCase().includes(q)));
+    const start=Number(url.searchParams.get('before')||0);
+    return respond({uploads:rows.slice(start,start+30),before:rows.length>start+30?start+30:null});
+   }
+   const row=uploads.get(url.pathname.split('/')[4]);
+   if(!row||row.removed_at)return respond({message:'Upload not found'},404);
+   if(req.method==='DELETE'){
+    uploadedPhotos.delete(new URL(row.url).pathname);
+    const doc=docs.get(row.document_id);
+    if(doc&&row.sheet_id){
+     const tree=JSON.parse(doc.details),entry=tree.entries[0];
+     entry.photos=entry.photos.filter(p=>p.url!==row.url);
+     save({...doc,details:JSON.stringify(tree)},row.document_id,doc);
+    }
+    Object.assign(row,{url:null,review_status:'removed',removed_by:7,removed_at:uploadTime()});
+   }else if(req.method==='POST')row.review_status='reviewed';
+   return respond({ok:true});
+  }
   if(uploadedPhotos.has(url.pathname)){
    const photo=uploadedPhotos.get(url.pathname);
    return respond(photo.bytes,200,photo.type);
@@ -149,9 +183,12 @@ export function previewApi(){
    const file=form.get('file');
    if(!file||!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>5*1024*1024)
     return respond({message:'Choose a JPG, PNG, or WebP up to 5 MB.'},400);
-   const path='/api/preview-photos/'+randomUUID();
+   const id=randomUUID(),file_path=id+'.'+file.type.split('/')[1],path='/api/preview-photos/'+file_path;
    uploadedPhotos.set(path,{type:file.type,bytes:Buffer.from(await file.arrayBuffer())});
-   return respond({url:new URL(path,'http://'+req.headers.host).href});
+   const link=new URL(path,'http://'+req.headers.host).href;
+   uploads.set(id,{id,file_path,url:link,original_filename:file.name,content_type:file.type,size_bytes:file.size,
+    uploaded_by:previewUser,username:previewUser===7?'jamie':'sam',uploaded_at:uploadTime(),review_status:'pending'});
+   return respond({id,url:link});
   }
   if(url.pathname.startsWith('/api/shares/document/')){const doc=url.pathname.split('/').at(-1);const share=[...shares.values()].find(s=>s.document_id===doc);return respond(share?{...share,responses:[...responses.values()].filter(r=>r.share_id===share.id),followers:[],url:`/api/shares/${share.id}/preview`}:null);}
   if(url.pathname==='/api/shares/create'){const existing=[...shares.values()].find(s=>s.document_id===body.document_id);const id=existing?.id||randomUUID();shares.set(id,{...body,id,active:true,author:'Jamie Rivers',kind:docs.get(body.document_id)?.doc_type||'experiment'});return respond({id,url:`/api/shares/${id}/preview`});}

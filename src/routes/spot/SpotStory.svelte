@@ -1,15 +1,38 @@
 <script lang="ts">
- import {onMount} from 'svelte';
+ import {beforeNavigate} from '$app/navigation';
+ import {onMount,tick} from 'svelte';
  import {api,ApiError,loadDocument,message,saveDocument,stableDocumentId} from '$lib/workspace';
  import type {Draft} from '$lib/types';
  import {mapKey} from '$lib/raft-flow.mjs';
  import {storyText} from '$lib/markdown.mjs';
- import {mapLocation, type MapLocation} from '$lib/enter-location.mjs';
- import EnterLocationMap from '$lib/EnterLocationMap.svelte';
- import {activity,eventTree,publicStory,workId} from './event.mjs';
+ import type {MapLocation} from '$lib/enter-location.mjs';
+ import StreetPicker from './StreetPicker.svelte';
+ import {activities,workspaceKey} from '$lib/storming-activities.mjs';
+ import {eventTree,publicStory} from './event.mjs';
  import {readWorkspaceTree,saveWorkspace} from '../enter/workspaces';
 
  export let user:number;
+ export let item:typeof activities[number];
+ const {title:activity,id:workId}=item;
+ const steps=['Write','Location','Review'];
+ let step=0;
+ let heading:HTMLHeadingElement;
+ beforeNavigate(({cancel,willUnload})=>{
+  if (busy || (ready && !locked && snapshot!==saved && (title || story || point || saved)
+    && (willUnload || !confirm('Leave without saving your latest changes?')))) cancel();
+ });
+ async function move(next:number) {
+  if (busy) return;
+  if (next>step && snapshot!==saved) {
+   await save(false);
+   if (error) return;
+  }
+  error='';
+  step=next;
+  await tick();
+  heading.focus({preventScroll:true});
+  window.scrollTo(0,0);
+ }
  let workspace:Draft|null=null, copy:Draft|null=null;
  let workspaceId='', publicationId='', key='', title='', story='', error='', saved='';
  let point:MapLocation|null=null;
@@ -24,7 +47,7 @@
  async function open() {
   loading=true;error='';
   try {
-   workspaceId=await stableDocumentId('storming-the-sound:spot:'+user);
+   workspaceId=await stableDocumentId(workspaceKey(item,user));
    key=mapKey('enter-'+workspaceId+'-'+workId);
    publicationId=await stableDocumentId(key);
    [workspace,copy]=await Promise.all([find(workspaceId),find(publicationId)]);
@@ -46,7 +69,7 @@
   if(busy || locked || !ready)return;
   busy=true;error='';
   try {
-   const tree=eventTree(title,story,point,new Date().toISOString());
+   const tree=eventTree(title,story,point,new Date().toISOString(),item);
    const payload=submit?publicStory(tree.commits[0],key):null;
    const previous=workspace && readWorkspaceTree(workspace);
    const updated=previous ? {...previous,commits:previous.commits?.map(item=>item.id===workId?
@@ -77,38 +100,62 @@
  {#if copy?.status==='submitted'}<p>Once a reviewer approves your story, refresh the map to see it.</p>{/if}
  <a class="button primary" href="/spot/?map">View map</a>
 {:else}
- <p>Name one place. Describe a moment there or what makes it special. Save privately or choose a location and send your story for approval.</p>
+ <div class="row between status">
+  <strong>Step {step+1} of {steps.length} · {steps[step]}</strong>
+  <span role="status">{busy?'Saving…':saved===snapshot?'Saved privately':''}</span>
+ </div>
+ <progress aria-label="Story progress" value={step+1} max={steps.length}></progress>
+ <h1 bind:this={heading} tabindex="-1">{step===0 ? activity : step===1 ? 'Choose a location' : 'Review your story'}</h1>
  {#if copy?.status==='changes_requested'}<p class="alert">{copy.review_notes || 'Please revise your story and submit again.'}</p>{/if}
- <form on:submit|preventDefault={() => save(true)}>
-  <fieldset disabled={busy}>
-   <label>Favorite spot<input bind:value={title} maxlength="150" placeholder="A place in Skagit" required /></label>
+ <fieldset disabled={busy}>
+  {#if step===0}
+   <p>{item.prompt}</p>
+   <label>{item.field}<input bind:value={title} maxlength="150" placeholder={item.placeholder} required /></label>
    <label>Your story<textarea rows="5" bind:value={story} required></textarea></label>
-   <div class="row wrap">
-    <button class="button" type="button" disabled={!story.trim() || !title.trim()} on:click={() => save(false)}>Save privately</button>
-    {#if saved===snapshot}<span role="status">Saved privately</span>{/if}
-   </div>
-   <h2>Place your spot</h2>
-   <p>Tap the map to choose an approximate area. Zoom in for a closer look.</p>
-   <EnterLocationMap chosen={point} choose={(lat,lon)=>point=mapLocation(lat,lon,'area')} />
-   {#if point}<p role="status">Selected area · {point.latitude}, {point.longitude}</p>{/if}
-   <details><summary>Choose a nearby town instead</summary>
-    <div class="row wrap">
-     {#each [['Anacortes',48.51,-122.61],['Mount Vernon',48.42,-122.33],['Burlington',48.48,-122.33],['Sedro-Woolley',48.50,-122.24],['Concrete',48.54,-121.75],['La Conner',48.39,-122.50]] as town}
-      <button type="button" class="button" on:click={() => point=mapLocation(Number(town[1]),Number(town[2]),'area')}>{town[0]}</button>
-     {/each}
-    </div>
-   </details>
-   <p>After approval, your byline, place name, story and approximate area will be public. Leave out private details and sensitive locations.</p>
-   <button class="button primary" disabled={busy || !point || !story.trim() || !title.trim()}>{busy?'Saving…':'Add to map for review'}</button>
-  </fieldset>
- </form>
+  {:else if step===1}
+   <p>{item.slug==='experience'?'Choose the event area or a place connected to your story.':'Choose a town or tap the street map.'} Only an approximate area is saved.</p>
+   <StreetPicker bind:point />
+  {:else}
+   <article>
+    <div class="row between"><h2>{title}</h2><button class="button" on:click={()=>move(0)}>Edit story</button></div>
+    <p class="story">{story}</p>
+    <div class="row between"><span>Approximate area<br />{point?.latitude}, {point?.longitude}</span><button class="button" on:click={()=>move(1)}>Edit location</button></div>
+   </article>
+   <p>After approval, your byline, title, story and approximate area will be public. Leave out private details and sensitive locations.</p>
+  {/if}
+  <div class="actions">
+   {#if step===0}
+    <a class="button" href="/spot/">Back</a>
+   {:else}
+    <button class="button" on:click={()=>move(step-1)}>Back</button>
+   {/if}
+   {#if step<2}
+    <button class="button primary" disabled={!title.trim() || !story.trim() || (step===1 && !point)}
+     on:click={()=>move(step+1)}>Next · {steps[step+1]} →</button>
+   {:else}
+    <button class="button primary" disabled={!point} on:click={()=>save(true)}>Add to map for review</button>
+   {/if}
+  </div>
+  {#if step<2}
+   <button class="text-button save" disabled={!title.trim() || !story.trim() || saved===snapshot} on:click={()=>save(false)}>Save privately</button>
+  {/if}
+ </fieldset>
 {/if}
 {#if error}<p role="alert" class="alert">{error}</p>{/if}
 
 <style>
- p {font-size:1rem;line-height:1.55;color:#40503e}
- h2 {margin-top:1.5rem}
- textarea {margin-bottom:.65rem;line-height:1.55}
- summary {padding:1rem 0;cursor:pointer}
- .primary {width:100%}
+ h1 {font-size:clamp(1.75rem,6vw,2.25rem);letter-spacing:-.03em;margin:.8rem 0}
+ h2 {font-size:1.45rem;min-width:0;margin:0}
+ .status {font-size:.85rem;margin:.5rem 0;color:#35533a}
+ progress {width:100%;height:.45rem;display:block;appearance:none;border:0;border-radius:1rem;overflow:hidden;background:#dce5d7;accent-color:#315a42}
+ progress::-webkit-progress-bar {background:#dce5d7}
+ progress::-webkit-progress-value {background:#315a42}
+ p {font-size:1rem;line-height:1.5;color:#40503e;margin:.65rem 0}
+ label {margin:.9rem 0}
+ textarea {line-height:1.5;display:block}
+ article {padding:1rem;border:1px solid var(--line);border-radius:1rem;background:#fffefa}
+ .story {white-space:pre-wrap;max-height:32dvh;overflow:auto;padding:.75rem 0;border-block:1px solid var(--line)}
+ .actions {display:grid;grid-template-columns:auto 1fr;gap:.6rem;margin-top:1rem}
+ .save {min-height:44px;font-size:.925rem}
+ .button {padding-inline:.8rem;text-align:center}
 </style>

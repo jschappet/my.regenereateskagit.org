@@ -1,3 +1,4 @@
+import {activities,activityUrl} from '$lib/storming-activities.mjs';
 import { finishCommittedEnter, finishWorkSet, openCommittedEnters, taskWorkCommit } from '../entry-status';
 import { getVisibleEntries, openWorkspace, readWorkspaceTree, saveWorkspace, type WorkCommit, type WorkspaceTree } from '../workspaces';
 import type { EnterPhoto, Entry } from '../sample-tree';
@@ -75,6 +76,8 @@ async function saveTaskTree(task: Task, tree: WorkspaceTree) {
 }
 
 export function storyUrl(workspaceId: string, commitId: string, entryId?: number) {
+ const activity = activities.find(item => item.id === commitId);
+ if (activity) return activityUrl(activity);
  const params = new URLSearchParams({ workspace: workspaceId, commit: commitId });
  if (entryId !== undefined) params.set('enter', String(entryId));
  return `/enter/story/?${params}`;
