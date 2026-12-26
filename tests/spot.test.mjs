@@ -59,3 +59,12 @@ test('printed sheet IDs survive manual entry and keep uploads scoped to the writ
  assert.notEqual(sheetKey('SE2FY-AP3QM',7),sheetKey('SE2FY-AP3QM',8));
  assert.notEqual(sheetKey('SE2FY-AP3QM',7),sheetKey('2S4CN-TGQJH',7));
 });
+
+test('optional review tags accompany the event tag without requiring extra data',()=>{
+ const point={latitude:48.42,longitude:-122.33};
+ for(const tags of [[],['herons','river']]){
+  const [commit]=eventTree('Bank','Spring',point,'2026-12-26',activities[0],tags).commits;
+  assert.deepEqual(commit.storyTags,['storming-the-sound',...tags]);
+  assert.deepEqual(JSON.parse(publicStory(commit,'key').tags),commit.storyTags);
+ }
+});
