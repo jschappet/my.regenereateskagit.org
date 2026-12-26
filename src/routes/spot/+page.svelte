@@ -3,14 +3,22 @@
  import {api, bootstrap, message, session, signOut} from '$lib/workspace';
  import type {Source} from '$lib/onboarding';
  import ExperimentMap from '$lib/ExperimentMap.svelte';
+ import {sheetId} from '$lib/paper-story.mjs';
+ import PaperStory from './PaperStory.svelte';
+ import {goto} from '$app/navigation';
  import SpotStory from './SpotStory.svelte';
- import {activity, shortLink} from './event.mjs';
+ import {activities,activityUrl} from '$lib/storming-activities.mjs';
+ import {shortLink} from './event.mjs';
 
- let register = false, busy = false, sent = false;
+ let register = !$page.url.searchParams.has('map'), busy = false, sent = false;
  let username = '', email = '', password = '', error = '', copied = false;
  let refresh = 0;
+ let typedSheet = '';
+ $: paper = $page.url.searchParams.has('sheet');
+ $: sheet = sheetId($page.url.searchParams.get('sheet'));
  $: map = $page.url.searchParams.has('map');
  $: share = $page.url.searchParams.has('share');
+ $: choice = activities.find(item => item.slug === $page.url.searchParams.get('activity'));
  $: reviewer = $session.profile?.roles.some(role => ['reviewer','admin'].includes(role));
 
  async function authenticate() {
@@ -20,10 +28,14 @@
    if (register) {
     // TODO(STS-refactor): use the invitation's own onboarding revision.
     const defaults = await api.call<Source[]>('onboarding_defaults');
-    const source = defaults?.find(item => item.work_set === 'landscape');
-    if (!source) throw new Error('The landscape Work Set is unavailable. Please ask the presenter for help.');
+    const source = defaults?.find(item => item.work_set === (choice?.slug==='experience' ? 'event' : 'landscape'));
+    if (!source) throw new Error('This Work Set is unavailable. Please ask the presenter for help.');
     await api.call('register_new_user',{}, {username:username.trim(),email:email.trim(),password,onboarding:{default_id:source.revision}});
-    try { localStorage.setItem('sts-return-until',String(Date.now()+3600000)); } catch {}
+    try {
+     localStorage.setItem('sts-sheet',sheet);
+     localStorage.setItem('sts-activity',choice?.slug ?? '');
+     localStorage.setItem('sts-return-until',String(Date.now()+3600000));
+    } catch {}
     sent = true;
    } else {
     await api.call('login',{},new URLSearchParams({username:username.trim(),password}));
@@ -46,30 +58,54 @@
  <header><a href="/spot/">✳ Regenerate Skagit</a><a href="/spot/?share">Share activity</a></header>
  <p class="event">Storming the Sound</p>
  {#if share}
-  <h1>{activity}</h1>
-  <img src="/spot-qr.svg" alt="Scan to open the favorite spot activity" />
+  <h1>Choose your Skagit story</h1>
+  <img src="/spot-qr.svg" alt="Scan to open the story choices" />
   <p class="link"><a href={shortLink}>my.regenerateskagit.org/spot/</a></p>
   <div class="row wrap">
    <button class="button primary" on:click={copyLink}>{copied ? 'Copied' : 'Copy short link'}</button>
    <a class="button" download href="/spot-qr.svg">Download QR code</a>
   </div>
-  <p>Everyone gets the same instructions and a private place to write.</p>
+  <p>Scan to choose one of three stories. Each story starts as a private draft.</p>
  {:else if $session.loading}
   <p role="status">Opening the activity…</p>
  {:else if $session.error}
   <p role="alert">{$session.error}</p><button class="button" on:click={bootstrap}>Try again</button>
+ {:else if paper && !sheet}
+  <h1>Paper story</h1>
+  <form on:submit|preventDefault={()=>goto('/spot/?sheet='+sheetId(typedSheet))}>
+   <label>Enter the ID below the QR code<input bind:value={typedSheet} autocapitalize="characters" spellcheck="false" placeholder="XXXXX-XXXXX" /></label>
+   {#if !sheetId(typedSheet) && (typedSheet.length>=10 || $page.url.searchParams.get('sheet'))}<p role="alert">Check the ID printed on your sheet.</p>{/if}
+   <button class="button primary" disabled={!sheetId(typedSheet)}>Continue</button>
+  </form>
+ {:else if !paper && !map && !choice}
+  <h1>Choose your story</h1>
+  <p>Pick a place or a moment to share. You can come back for another story.</p>
+  <nav aria-label="Choose a story">
+   {#each activities as item,i}
+    <a class="choice" href={activityUrl(item)}>
+     <svg viewBox="0 0 24 24" aria-hidden="true">
+      {#if i===0}<path d="M12 21S2 14 2 8a5 5 0 0 1 10-1A5 5 0 0 1 22 8c0 6-10 13-10 13Z"/>
+      {:else if i===1}<path d="M12 22S4 14 4 9a8 8 0 1 1 16 0c0 5-8 13-8 13Z M12 5v5m0 3v.2"/>
+      {:else}<path d="M3 4h18v13H10l-6 4v-4H3z M7 9h10M7 13h6"/>{/if}
+     </svg>
+     <span><strong>{item.label}</strong>{item.description}</span>
+     <span aria-hidden="true">→</span>
+    </a>
+   {/each}
+  </nav>
+  <p><a href="/spot/?sheet">Paper story</a> · Enter your sheet ID to add a photo.</p>
  {:else if !$session.profile?.authenticated}
-  <h1>{activity}</h1>
+  <h1>{sheet ? 'Paper story · '+sheet : map ? 'Display the map' : choice?.label}</h1>
   {#if $session.profile?.preview}<p>Sample workspace. Use test credentials only. No verification email is sent.</p>{/if}
   {#if sent}
    <h2>{$session.profile?.preview ? "Sample registration" : "Check your email"}</h2>
    <p>{$session.profile?.preview ? "Preview only. Continue to sign in." : "Verify your account within an hour. Return to this page or scan the code again to sign in."}</p>
    <button class="button primary" on:click={() => { sent=false; register=false; }}>Sign in</button>
   {:else}
-   <p>Write a few sentences, choose a spot and send your story for map review.</p>
+   <p>{sheet ? "Register or sign in to link a photo to this sheet." : map ? "Sign in to display approved stories." : choice?.description}</p>
    <div class="row wrap">
-    <button class="button" class:primary={!register} aria-pressed={!register} on:click={() => {register=false;error='';}}>Sign in</button>
     <button class="button" class:primary={register} aria-pressed={register} on:click={() => {register=true;error='';}}>Register</button>
+    <button class="button" class:primary={!register} aria-pressed={!register} on:click={() => {register=false;error='';}}>Sign in</button>
    </div>
    <form on:submit|preventDefault={authenticate}>
     <label>Username<input bind:value={username} required maxlength="100" autocomplete="username" autocapitalize="none" /></label>
@@ -79,18 +115,20 @@
     <button class="button primary" disabled={busy}>{register?'Create account and verify email':'Continue'}</button>
    </form>
   {/if}
+ {:else if sheet}
+  {#key sheet + $session.profile.user?.id}<PaperStory {sheet} user={$session.profile.user!.id} />{/key}
  {:else if map}
   <div class="row wrap between"><h1>Skagit stories</h1><button class="button" on:click={() => refresh++}>Refresh map</button></div>
   {#key refresh}<ExperimentMap presentation />{/key}
- {:else}
-  <h1>{activity}</h1>
-  {#key $session.profile.user?.id}<SpotStory user={$session.profile.user!.id} />{/key}
+ {:else if choice}
+  {#key choice.slug + $session.profile.user?.id}<SpotStory user={$session.profile.user!.id} item={choice} />{/key}
  {/if}
  {#if error}<p class="alert" role="alert">{error}</p>{/if}
  <footer class="row wrap">
-  <a href={map || share ? '/spot/' : '/spot/?map'}>{map || share ? 'Open activity' : 'Display map'}</a>
+  {#if choice}<a href="/spot/">All stories</a>{/if}
+  <a href={map || share ? '/spot/' : '/spot/?map'}>{map || share ? 'Choose a story' : 'Display map'}</a>
   {#if reviewer}<a href="/admin/content/">Approve stories</a>{/if}
-  {#if $session.profile?.authenticated}<button class="text-button" on:click={() => signOut().catch(cause => error=message(cause))}>Sign out</button>{/if}
+  {#if $session.profile?.authenticated}<button class="text-button" on:click={() => signOut().then(bootstrap).catch(cause => error=message(cause))}>Sign out</button>{/if}
  </footer>
 </main>
 <style>
@@ -99,7 +137,7 @@
  header,footer {display:flex;justify-content:space-between;align-items:center;padding:.75rem 0;border-bottom:1px solid var(--line)}
  footer {border-top:1px solid var(--line);border-bottom:none;margin-top:2rem}
  a,.text-button {font-size:.9rem;font-weight:600;color:#315a42;text-decoration:underline;text-underline-offset:3px}
- .event {margin:2rem 0 .5rem;font-size:.8rem;text-transform:uppercase;letter-spacing:.12em;font-weight:700}
+ .event {margin:1rem 0 .5rem;font-size:.8rem;text-transform:uppercase;letter-spacing:.12em;font-weight:700}
  h1 {font-size:clamp(2rem,7vw,3rem);letter-spacing:-.03em}
  main :global(.button) {min-height:44px;white-space:normal;font-size:.925rem}
  main :global(label) {font-size:1rem}
@@ -108,5 +146,14 @@
  form {display:grid;gap:.8rem}
  img {display:block;margin:auto;width:min(100%,46vh)}
  .link a {font-size:clamp(1.1rem,4vw,1.8rem)}
+ .choice {display:grid;grid-template-columns:1.65rem 1fr auto;gap:.85rem;align-items:center;padding:1.15rem 1rem;border:1px solid #bccfb6;border-radius:1rem;background:#e5efdc;text-decoration:none;line-height:1.4;font-weight:400;color:#26482e}
+ .choice:nth-child(2){background:#fbecd7;border-color:#e6caa7;color:#6a421f}
+ .choice:nth-child(3){background:#e1eef0;border-color:#b7d1d6;color:#214955}
+ .choice strong {display:block;font:600 1.32rem/1.15 var(--serif);margin-bottom:.35rem}
+ .choice svg {width:100%;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round}
+ .choice span:last-child {font-size:1.4rem}
+ .choice:hover,.choice:focus-visible {outline:2px solid currentColor}
+ nav {display:grid;gap:.8rem}
+ @media(max-width:420px){main {padding:.75rem 1rem} .choice{padding:.9rem .8rem;gap:.65rem} footer{margin-top:1rem}}
  @media print {header,footer,.button {display:none}}
 </style>

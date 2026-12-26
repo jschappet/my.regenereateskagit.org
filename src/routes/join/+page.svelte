@@ -1,4 +1,6 @@
 <script lang="ts">
+ import {sheetId} from '$lib/paper-story.mjs';
+ import {activities,activityUrl} from '$lib/storming-activities.mjs';
  import {onMount} from 'svelte';
  import {page} from '$app/stores';
  import {api, message, session} from '$lib/workspace';
@@ -63,8 +65,16 @@
     const result = await api.call<{onboarded:boolean}>('login', {}, new URLSearchParams({username:username.trim(), password}));
     if (invited && !result?.onboarded) await openExisting();
     else if (returnToSpot) {
-     try { localStorage.removeItem('sts-return-until'); } catch {}
-     window.location.replace('/spot/');
+     let destination='/spot/';
+     try {
+      const slug=localStorage.getItem('sts-activity');
+      const sheet=sheetId(localStorage.getItem('sts-sheet'));
+      destination=sheet ? '/spot/?sheet='+sheet : activityUrl(activities.find(item=>item.slug===slug));
+      localStorage.removeItem('sts-return-until');
+      localStorage.removeItem('sts-activity');
+      localStorage.removeItem('sts-sheet');
+     } catch {}
+     window.location.replace(destination);
     } else window.location.replace('/todos/');
    } else if (selected) {
     const onboarding = invited ? {invitation_id, passcode} : {default_id:selected.revision};
@@ -119,7 +129,7 @@
   {/each}
  {/if}
  {#if error}<p role="alert" class="alert">{error}</p>{/if}
- {#if login && !invited}<a class="text-link" href="/spot/">Storming the Sound — sign in to share a favorite spot</a>{/if}
+ {#if login && !invited}<a class="text-link" href="/spot/">Storming the Sound — choose a story</a>{/if}
  <a class="text-link" href="/">Back to workspace</a>
  </section>
 </main>

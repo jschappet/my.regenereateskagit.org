@@ -5,6 +5,7 @@
  import { getVisibleEntries, hasStoryDraft, saveWorkspace, withWorkCommit, workspaceUrl, workSetName, type CommitResult, type WorkCommit, type WorkspaceTree } from '../workspaces';
  import { useAutosave } from '../autosave';
  import { canComplete, incompleteDescendants } from '../entry-status';
+ import {storyUrl} from '../task/tasks';
  import CommitPhoto from './CommitPhoto.svelte';
 
  export let draft: Draft;
@@ -108,7 +109,7 @@
   <p class="fine" role="status">{saving ? 'Saving…' : error ? 'Changes could not be saved' : !savedCommit ? 'Ready to commit' : dirty ? 'Saving soon…' : 'Saved'}</p>
   <div class="row wrap">
    {#if !dirty}
-    <a class="button" href={`/enter/story/?${new URLSearchParams({workspace: workspaceId, commit: commit.id})}`}>{hasStoryDraft(commit) ? 'Open story' : 'Create a story'}</a>
+    <a class="button" href={storyUrl(workspaceId,commit.id)}>{hasStoryDraft(commit) ? 'Open story' : 'Create a story'}</a>
    {/if}
    {#if !savedCommit}
     <button class="button primary" type="button" on:click={commitWorkSet} disabled={saving || uploads > 0}>Commit work set</button>

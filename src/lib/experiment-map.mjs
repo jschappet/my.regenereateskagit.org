@@ -1,3 +1,4 @@
+import {activities,activityUrl} from './storming-activities.mjs';
 import {hasStoryDraft,storyFields} from './story-title.mjs';
 import {locationLabel} from './enter-location.mjs';
 import {mapKey} from './raft-flow.mjs';
@@ -55,7 +56,8 @@ export function draftStoryLocations(documents,ownerId){
    const location=commit.storyLocation??start?.location;
    if(!location||(typeof location==='string'&&!location.trim()))return [];
    const title=storyFields(commit).title.trim()||commit.name?.trim()||start?.interest?.trim()||document.title;
-   const href=commit.id==='storming-the-sound' ? '/spot/' : '/enter/story/?'+new URLSearchParams({workspace,commit:commit.id});
+   const activity=activities.find(item=>item.id===commit.id);
+   const href=activity ? activityUrl(activity) : '/enter/story/?'+new URLSearchParams({workspace,commit:commit.id});
    const point=location.kind==='map'?location:location.mapPoint;
    return [{
     point,
