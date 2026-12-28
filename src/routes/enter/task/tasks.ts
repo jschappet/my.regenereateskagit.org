@@ -77,7 +77,7 @@ async function saveTaskTree(task: Task, tree: WorkspaceTree) {
 
 export function storyUrl(workspaceId: string, commitId: string, entryId?: number) {
  const activity = activities.find(item => item.id === commitId);
- if (activity) return activityUrl(activity);
+ if (activity) return activityUrl(activity,workspaceId);
  const params = new URLSearchParams({ workspace: workspaceId, commit: commitId });
  if (entryId !== undefined) params.set('enter', String(entryId));
  return `/enter/story/?${params}`;

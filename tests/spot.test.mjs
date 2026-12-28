@@ -68,3 +68,21 @@ test('optional review tags accompany the event tag without requiring extra data'
   assert.deepEqual(JSON.parse(publicStory(commit,'key').tags),commit.storyTags);
  }
 });
+
+import {activityHistory} from '../src/lib/storming-activities.mjs';
+test('repeat stories preserve original links and count only the signed-in user’s submissions',()=>{
+ const id='52c12800-8162-4d00-a814-bb5c62112704';
+ const item=activities[0];
+ const tree=eventTree('River','Birds',{latitude:48.42,longitude:-122.33},'2026-12-26',item);
+ const make=id=>({doc_type:'enter_workspace',submitted_by:7,details:JSON.stringify(tree),revision:{document_id:id}});
+ const first=make('first'),repeat=make(id);
+ const copy={doc_type:'experiment',submitted_by:7,status:'submitted',meta:{experiment_id:'raft-story-enter-first-'+item.id}};
+ const docs=[first,repeat,copy];
+ const history=activityHistory(docs,7);
+ assert.deepEqual(history.map(s=>s.submitted),[true,false]);
+ assert.equal(history[0].href,'/spot/?activity=spot');
+ assert.equal(history[1].href,'/spot/?activity=spot&story='+id);
+ assert.equal(draftStoryLocations([repeat],7)[0].entry.href,history[1].href);
+ assert.deepEqual(activityHistory(docs,8),[]);
+ assert.deepEqual(activityHistory(docs,null),[]);
+});

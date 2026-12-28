@@ -1,7 +1,7 @@
 <script lang="ts">
  import {beforeNavigate,goto} from '$app/navigation';
  import {onMount,tick} from 'svelte';
- import {session,api,ApiError,loadDocument,message,saveDocument,stableDocumentId} from '$lib/workspace';
+ import {session,upsert,api,ApiError,loadDocument,message,saveDocument,stableDocumentId} from '$lib/workspace';
  import type {Draft} from '$lib/types';
  import {mapKey} from '$lib/raft-flow.mjs';
  import {photoTypes,uploadEnterPhoto} from '../enter/photo-upload';
@@ -13,11 +13,12 @@
  import {normalizeTags} from '$lib/content.mjs';
  import AddressPreview from './AddressPreview.svelte';
  import StreetPicker from './StreetPicker.svelte';
- import {activities,workspaceKey} from '$lib/storming-activities.mjs';
+ import {activities,activityUrl,workspaceKey} from '$lib/storming-activities.mjs';
  import {eventTree,publicStory} from './event.mjs';
  import {readWorkspaceTree,saveWorkspace} from '../enter/workspaces';
 
  export let user:number;
+ export let storyId='';
  export let item:typeof activities[number];
  const {title:activity,id:workId}=item;
  const favorite=item.slug==='spot';
@@ -104,11 +105,12 @@
  async function open() {
   loading=true;error='';
   try {
-   workspaceId=await stableDocumentId(workspaceKey(item,user));
+   workspaceId=storyId || await stableDocumentId(workspaceKey(item,user));
    key=mapKey('enter-'+workspaceId+'-'+workId);
    publicationId=await stableDocumentId(key);
    [workspace,copy]=await Promise.all([find(workspaceId),find(publicationId)]);
    if(workspace){
+    if(workspace.submitted_by!==user)throw new Error('This story belongs to another account.');
     const tree=readWorkspaceTree(workspace);
     const commit=tree.commits?.find(item=>item.id===workId);
     if(!commit)throw new Error('This Work Set has changed. Open your workspace to review it.');
@@ -185,6 +187,7 @@
    }
    const result=await api.call<Draft>('content_submit',{id:copy.id},{});
    copy=result??await loadDocument(publicationId);
+   upsert(copy);
   } catch(cause){error=message(cause);}
   finally {busy=false;}
  }
@@ -198,7 +201,10 @@
  <h2>{copy?.status==='rejected'?'Story declined':approved?'Your story is on the map':'Your story is awaiting review'}</h2>
  <p>{title}</p>
  {#if copy?.status==='submitted'}<p>Once a reviewer approves your story, refresh the map to see it.</p>{/if}
- <a class="button primary" href="/spot/?map">View map</a>
+ <div class="row wrap">
+  <button class="button primary" on:click={()=>goto(activityUrl(item,crypto.randomUUID()))}>{item.slug==='experience'?'Add Another Experience':'Add Another Spot'}</button>
+  <a class="button" href="/spot/?map">View map</a>
+ </div>
 {:else}
  <div class="row between status">
   <strong>Step {step+1} of {steps.length} · {steps[step]}</strong>

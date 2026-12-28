@@ -57,7 +57,7 @@ export function draftStoryLocations(documents,ownerId){
    if(!location||(typeof location==='string'&&!location.trim()))return [];
    const title=storyFields(commit).title.trim()||commit.name?.trim()||start?.interest?.trim()||document.title;
    const activity=activities.find(item=>item.id===commit.id);
-   const href=activity ? activityUrl(activity) : '/enter/story/?'+new URLSearchParams({workspace,commit:commit.id});
+   const href=activity ? activityUrl(activity,workspace) : '/enter/story/?'+new URLSearchParams({workspace,commit:commit.id});
    const point=location.kind==='map'?location:location.mapPoint;
    return [{
     point,
