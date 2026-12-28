@@ -19,7 +19,7 @@ export function eventTree(title, story, point, now, item = activities[0], tags =
    results:[{entryId:1,status:'done',notes:'',actualMinutes:null,completedOn:now.slice(0,10),beforePhoto:'',afterPhoto:''}],
    storyTitle:name, storyMarkdown:answerSource(-1,story,images), storyGuide:null,
    storyLocation:point ? mapLocation(point.latitude,point.longitude,'area') : '',
-   storyPrecision:'area',storyTags:[...new Set(['storming-the-sound',...tags])]
+   storyPrecision:'area',storyTags:[...new Set(['skagit-story',...tags])]
   }]
  };
 }
@@ -31,7 +31,7 @@ export function publicStory(commit, key) {
  const area = mapLocation(point.latitude,point.longitude,'area');
  if (!area) throw new Error('Choose a valid location.');
  return {
-  doc_type:'experiment',title:commit.storyTitle,body_md:'',tags:JSON.stringify(commit.storyTags ?? ['storming-the-sound']),
+  doc_type:'experiment',title:commit.storyTitle,body_md:'',tags:JSON.stringify(commit.storyTags ?? ['skagit-story']),
   meta:{journey_version:1,experiment_id:key,experiment_status:'completed',
    story_markdown:commit.storyMarkdown,location:commit.storyTitle,location_precision:'area',
    latitude:area.latitude,longitude:area.longitude}

@@ -24,7 +24,7 @@
  $: completed=new Set(historyItems.filter(story=>story.submitted).map(story=>story.item.slug));
  // Generate a fresh destination on each return to the chooser. History links
  // always keep their original workspace IDs.
- $: nextSpotId=!choice && completed.has('spot') ? crypto.randomUUID() : '';
+ $: nextIds=new Map(Array.from(completed,slug=>[slug,choice?'':crypto.randomUUID()] as const));
  $: reviewer = $session.profile?.roles.some(role => ['reviewer','admin'].includes(role));
 
  async function authenticate() {
@@ -59,7 +59,7 @@
  }
 </script>
 
-<svelte:head><title>Storming the Sound · Regenerate Skagit</title></svelte:head>
+<svelte:head><title>Share your story · Regenerate Skagit</title></svelte:head>
 <main class:wide={map}>
  <header><a href="/">✳ Regenerate Skagit</a><a href="/?share">Invite a Friend</a></header>
  {#if share}
@@ -87,13 +87,13 @@
   <p>Pick a place or a moment to share. You can come back for another story.</p>
   <nav aria-label="Choose a story">
    {#each activities as item,i}
-    <a class="choice" href={activityUrl(item,item.slug==='spot'?nextSpotId:'')}>
+    <a class="choice" href={activityUrl(item,nextIds.get(item.slug))}>
      <svg viewBox="0 0 24 24" aria-hidden="true">
       {#if i===0}<path d="M12 21S2 14 2 8a5 5 0 0 1 10-1A5 5 0 0 1 22 8c0 6-10 13-10 13Z"/>
       {:else if i===1}<path d="M12 22S4 14 4 9a8 8 0 1 1 16 0c0 5-8 13-8 13Z M12 5v5m0 3v.2"/>
       {:else}<path d="M3 4h18v13H10l-6 4v-4H3z M7 9h10M7 13h6"/>{/if}
      </svg>
-     <span><strong>{item.label}</strong>{item.slug==='spot' && nextSpotId?'Share another favorite spot.':item.description}{#if completed.has(item.slug)}<small>✓ Submitted</small>{/if}</span>
+     <span><strong>{item.label}</strong>{item.slug==='spot' && completed.has(item.slug)?'Share another favorite spot.':item.description}{#if completed.has(item.slug)}<small>✓ Submitted</small>{/if}</span>
      <span aria-hidden="true">→</span>
     </a>
    {/each}

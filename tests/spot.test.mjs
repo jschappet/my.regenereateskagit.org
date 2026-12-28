@@ -62,11 +62,11 @@ test('printed sheet IDs survive manual entry and keep uploads scoped to the writ
  assert.notEqual(sheetKey('SE2FY-AP3QM',7),sheetKey('2S4CN-TGQJH',7));
 });
 
-test('optional review tags accompany the event tag without requiring extra data',()=>{
+test('optional review tags accompany the Skagit story tag without requiring extra data',()=>{
  const point={latitude:48.42,longitude:-122.33};
  for(const tags of [[],['herons','river']]){
   const [commit]=eventTree('Bank','Spring',point,'2026-12-26',activities[0],tags).commits;
-  assert.deepEqual(commit.storyTags,['storming-the-sound',...tags]);
+  assert.deepEqual(commit.storyTags,['skagit-story',...tags]);
   assert.deepEqual(JSON.parse(publicStory(commit,'key').tags),commit.storyTags);
  }
 });
@@ -87,4 +87,18 @@ test('repeat stories preserve original links and count only the signed-in userâ€
  assert.equal(draftStoryLocations([repeat],7)[0].entry.href,history[1].href);
  assert.deepEqual(activityHistory(docs,8),[]);
  assert.deepEqual(activityHistory(docs,null),[]);
+});
+
+test('all three activities publish photos and tags with an approximate location',()=>{
+ for(const item of activities){
+  const photo='![Skagit](<https://example.org/river.jpg>)';
+  const [commit]=eventTree('River','Sunset',{latitude:48.423,longitude:-122.331},
+   '2026-12-28',item,['river'],[photo]).commits;
+  const copy=publicStory(commit,'raft-story-enter-test-'+item.id);
+  assert.equal(copy.meta.story_markdown,'Sunset\n\n'+photo);
+  assert.deepEqual(JSON.parse(copy.tags),['skagit-story','river']);
+  assert.equal(copy.meta.latitude,48.42);
+  assert.equal(copy.meta.longitude,-122.33);
+  assert.equal(copy.meta.location_precision,'area');
+ }
 });

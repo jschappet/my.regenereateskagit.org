@@ -32,7 +32,7 @@ def page(c, code):
         c.setLineWidth(width)
         c.line(x,y,end,y)
 
-    text(42,744,'REGENERATE SKAGIT    /    STORMING THE SOUND','Helvetica-Bold',10,green)
+    text(42,744,'REGENERATE SKAGIT','Helvetica-Bold',10,green)
     text(42,699,'My Skagit story','Times-Bold',37)
     text(43,675,'Choose one prompt. Write or sketch your story below.')
     url = 'https://my.regenerateskagit.org/?sheet=' + code
@@ -45,7 +45,7 @@ def page(c, code):
     for i,(title,detail) in enumerate([
         ('A favorite spot', 'What makes this place special to you?'),
         ('A spot that needs attention', 'What did you notice? What could help?'),
-        ('Storming the Sound', 'Who did you meet? What are you excited to try next?')
+        ('My day in Skagit', 'What stood out to you today? Who did you meet?')
     ]):
         y = 622-i*28
         c.setStrokeColor(HexColor(green))
@@ -66,7 +66,7 @@ def page(c, code):
     c.roundRect(40,34,532,76,8,fill=1,stroke=0)
     text(53,90,'Keep the paper and photo together','Helvetica-Bold',12)
     text(53,73,'Scan the code above, sign in and upload a photo of this page or a picture that goes with it.',size=10.5)
-    text(53,57,'No phone? Give the sheet to the event team if you want their help uploading it.',size=10.5)
+    text(53,57,'No phone? Give the sheet to a volunteer if you want their help uploading it.',size=10.5)
     text(53,42,'my.regenerateskagit.org/    •    Paper story    •    '+code,'Helvetica-Bold',10,green)
     c.showPage()
 
@@ -80,7 +80,7 @@ if __name__ == '__main__':
         parser.error('Choose a positive count and a new output filename.')
     args.output.parent.mkdir(parents=True,exist_ok=True)
     pdf=Canvas(str(args.output),pagesize=letter)
-    pdf.setTitle('My Skagit story | Storming the Sound')
+    pdf.setTitle('My Skagit story | Regenerate Skagit')
     pdf.setAuthor('Regenerate Skagit')
     issued=set()
     while len(issued)<args.count:
