@@ -129,7 +129,7 @@
   {/each}
  {/if}
  {#if error}<p role="alert" class="alert">{error}</p>{/if}
- {#if login && !invited}<a class="text-link" href="/">Storming the Sound — choose a story</a>{/if}
+ {#if login && !invited}<a class="text-link" href="/">Choose a Skagit story</a>{/if}
  <a class="text-link" href="/home/">Back to workspace</a>
  </section>
 </main>

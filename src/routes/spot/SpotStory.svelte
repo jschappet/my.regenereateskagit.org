@@ -12,7 +12,6 @@
  import TagEditor from '$lib/TagEditor.svelte';
  import {normalizeTags} from '$lib/content.mjs';
  import AddressPreview from './AddressPreview.svelte';
- import StreetPicker from './StreetPicker.svelte';
  import {activities,activityUrl,workspaceKey} from '$lib/storming-activities.mjs';
  import {eventTree,publicStory} from './event.mjs';
  import {readWorkspaceTree,saveWorkspace} from '../enter/workspaces';
@@ -21,7 +20,6 @@
  export let storyId='';
  export let item:typeof activities[number];
  const {title:activity,id:workId}=item;
- const favorite=item.slug==='spot';
  let address='',anonymous=false;
  let profileName=$session.profile?.user?.display_name??'';
  let name=profileName;
@@ -48,7 +46,7 @@
   uploading=true;
   try{
    const url=await uploadEnterPhoto(file);
-   photos=[...photos,{url,description:'Favorite spot in Skagit'}];
+   photos=[...photos,{url,description:item.label}];
   }catch(cause){photoError=message(cause);}
   finally{uploading=false;}
  }
@@ -60,7 +58,7 @@
  let heading:HTMLHeadingElement;
  beforeNavigate(({cancel,willUnload,to,type})=>{
   if(uploading){cancel();return;}
-  if(favorite && ready && !locked && !busy && (writing || snapshot!==saved) && !willUnload && to?.url && type==='link'){
+  if(ready && !locked && !busy && (writing || snapshot!==saved) && !willUnload && to?.url && type==='link'){
    cancel();
    void save(false).then(()=>{if(!error)void goto(to.url);});
    return;
@@ -70,7 +68,7 @@
  });
  async function move(next:number) {
   if (busy) return;
-  if ((next>step || favorite) && (writing || snapshot!==saved)) {
+  if (writing || snapshot!==saved) {
    await save(false);
    if (error) return;
   }
@@ -87,7 +85,7 @@
  $: locked=!!copy && !['draft','changes_requested'].includes(copy.status);
  $: approved=copy && ['approved','deployed'].includes(copy.status);
  $: snapshot=JSON.stringify([title,story,point,address,tags,name,anonymous,photos]);
- $: if(favorite && ready && !locked && !busy && !writing && !error){
+ $: if(ready && !locked && !busy && !writing && !error){
   clearTimeout(timer);
   if(snapshot!==saved)timer=setTimeout(()=>void autosave(),400);
  }
@@ -117,23 +115,21 @@
     title=commit.storyTitle??'';
     story=storyText(commit.storyMarkdown??'');
     point=commit.storyLocation && typeof commit.storyLocation!=='string' && commit.storyLocation.kind==='map'?commit.storyLocation:null;
-    if(favorite){
-     photos=markdownImages(commit.storyMarkdown??'');
-     const data=tree.entries.find(entry=>entry.id===commit.startingEnterId)?.metadata;
-     address=typeof data?.address==='string'?data.address:'';
-     const legacy=typeof data?.tags==='string'?data.tags.split(','):[];
-     tags=normalizeTags([...(commit.storyTags??[]),...legacy]).filter((tag:string)=>tag!=='storming-the-sound');
-     anonymous=data?.anonymous===true;
-    }
+    photos=markdownImages(commit.storyMarkdown??'');
+    const data=tree.entries.find(entry=>entry.id===commit.startingEnterId)?.metadata;
+    address=typeof data?.address==='string'?data.address:'';
+    const legacy=typeof data?.tags==='string'?data.tags.split(','):[];
+    tags=normalizeTags([...(commit.storyTags??[]),...legacy]).filter((tag:string)=>tag!=='storming-the-sound' && tag!=='skagit-story');
+    anonymous=data?.anonymous===true;
    }
-   if(workspace || favorite)saved=JSON.stringify([title,story,point,address,tags,name,anonymous,photos]);
+   saved=JSON.stringify([title,story,point,address,tags,name,anonymous,photos]);
    ready=true;
   } catch(cause){error=message(cause);}
   finally {loading=false;}
  }
  onMount(()=>{
   void open();
-  const flush=()=>{if(document.hidden && favorite && ready)void autosave();};
+  const flush=()=>{if(document.hidden && ready)void autosave();};
   document.addEventListener('visibilitychange',flush);
   return ()=>{clearTimeout(timer);document.removeEventListener('visibilitychange',flush);};
  });
@@ -146,22 +142,20 @@
   const tree=eventTree(title,story,point,new Date().toISOString(),item,tags,photos.map(photoMarkdown));
   const previous=workspace && readWorkspaceTree(workspace);
   const updated=previous ? {...previous,commits:previous.commits?.map(item=>item.id===workId?
-   {...item,storyTitle:tree.commits[0].storyTitle,storyMarkdown:tree.commits[0].storyMarkdown,storyLocation:tree.commits[0].storyLocation,...(favorite?{storyTags:tree.commits[0].storyTags}:{})}:item)} : tree;
-  if(favorite){
-   const commit=updated.commits?.find(c=>c.id===workId);
-   if(commit){
-    const previousUploads=commit.storyUploads??[];
-    commit.storyUploads=[...previousUploads,...photos.filter(photo=>!previousUploads.some(item=>item.url===photo.url))];
-   }
-   const root=updated.commits?.find(c=>c.id===workId)?.startingEnterId;
-   updated.entries=updated.entries.map(entry=>{
-    if(entry.id!==root)return entry;
-    const metadata={...entry.metadata};
-    delete metadata.tags;
-    return {...entry,metadata:{...metadata,address,anonymous}};
-   });
+   {...item,storyTitle:tree.commits[0].storyTitle,storyMarkdown:tree.commits[0].storyMarkdown,storyLocation:tree.commits[0].storyLocation,storyTags:tree.commits[0].storyTags}:item)} : tree;
+  const commit=updated.commits?.find(c=>c.id===workId);
+  if(commit){
+   const previousUploads=commit.storyUploads??[];
+   commit.storyUploads=[...previousUploads,...photos.filter(photo=>!previousUploads.some(item=>item.url===photo.url))];
   }
-  pending=saveName(favorite?name.trim():'').then(()=>saveWorkspace(activity,updated,workspace,workspaceId)).then(result=>{
+  const root=commit?.startingEnterId;
+  updated.entries=updated.entries.map(entry=>{
+   if(entry.id!==root)return entry;
+   const metadata={...entry.metadata};
+   delete metadata.tags;
+   return {...entry,metadata:{...metadata,address,anonymous}};
+  });
+  pending=saveName(name.trim()).then(()=>saveWorkspace(activity,updated,workspace,workspaceId)).then(result=>{
    workspace=result;
    saved=revision;
   });
@@ -180,16 +174,18 @@
    await api.call('experiment_workspace_ready');
    const current=await find(publicationId);
    if(current && !['draft','changes_requested'].includes(current.status)){copy=current;return;}
-   if(favorite)Object.assign(payload.meta,{spot_anonymous:anonymous});
+   Object.assign(payload.meta,{spot_anonymous:anonymous});
    copy=await saveDocument(payload,current,publicationId);
-   if(favorite && copy.author!==(anonymous?'Anonymous':profileName)){
+   if(copy.author!==(anonymous?'Anonymous':profileName)){
     throw new Error('Your byline could not be confirmed. The story was not submitted.');
    }
    const result=await api.call<Draft>('content_submit',{id:copy.id},{});
    copy=result??await loadDocument(publicationId);
    upsert(copy);
-  } catch(cause){error=message(cause);}
+  } catch(cause){error=message(cause);return;}
   finally {busy=false;}
+  // Release the navigation guard before leaving a successfully submitted story.
+  if(copy.status==='submitted')await goto('/',{replaceState:true});
  }
 </script>
 
@@ -219,33 +215,26 @@
 {:else}
  <div class="row between status">
   <strong>Step {step+1} of {steps.length} · {steps[step]}</strong>
-  <span role="status">{busy || writing?'Saving…':saved===snapshot && workspace?(favorite?'Saved':'Saved privately'):''}</span>
+  <span role="status">{busy || writing?'Saving…':saved===snapshot && workspace?'Saved':''}</span>
  </div>
  <progress aria-label="Story progress" value={step+1} max={steps.length}></progress>
- <h1 bind:this={heading} tabindex="-1">{step===0 ? activity : step===1 ? (favorite?'Place your spot':'Choose a location') : 'Review your story'}</h1>
+ <h1 bind:this={heading} tabindex="-1">{step===0 ? activity : step===1 ? (item.slug==='experience'?'Where did it happen?':'Place your spot') : 'Review your story'}</h1>
  {#if copy?.status==='changes_requested'}<p class="alert">{copy.review_notes || 'Please revise your story and submit again.'}</p>{/if}
- <fieldset disabled={busy} on:input={()=>{if(favorite)error='';}}>
+ <fieldset disabled={busy} on:input={()=>{error='';}}>
   {#if step===0}
    <p>{item.prompt}</p>
-   {#if favorite}
-    <input hidden type="file" accept={photoTypes.join(',')} bind:this={picker} on:change={addPhoto} />
-    <button type="button" class="button" disabled={uploading} on:click={()=>picker.click()}>{uploading?'Uploading…':'Add Photo'}</button>
-    <p class="fine">Optional · JPG, PNG or WebP up to 5 MB. Anyone with the photo link can view it.</p>
-    {#if photoError}<p class="alert" role="alert">{photoError}</p>{/if}
-    {#each photos as photo,i}
-     <img class="spot-photo" src={photo.url} alt={photo.description} />
-     <button type="button" class="text-button" on:click={()=>photos=photos.filter((_,index)=>index!==i)}>Remove from story</button>
-    {/each}
-   {/if}
+   <input hidden type="file" accept={photoTypes.join(',')} bind:this={picker} on:change={addPhoto} />
+   <button type="button" class="button" disabled={uploading} on:click={()=>picker.click()}>{uploading?'Uploading…':'Add Photo'}</button>
+   <p class="fine">Optional · JPG, PNG or WebP up to 5 MB. Anyone with the photo link can view it.</p>
+   {#if photoError}<p class="alert" role="alert">{photoError}</p>{/if}
+   {#each photos as photo,i}
+    <img class="spot-photo" src={photo.url} alt={photo.description} />
+    <button type="button" class="text-button" on:click={()=>photos=photos.filter((_,index)=>index!==i)}>Remove from story</button>
+   {/each}
    <label>{item.field}<input bind:value={title} maxlength="150" placeholder={item.placeholder} required /></label>
-   <label>{favorite?'Name a personal moment you enjoyed at this place.':'Your story'}<textarea rows="5" bind:value={story} required></textarea></label>
+   <label>{item.storyLabel}<textarea rows="5" bind:value={story} required></textarea></label>
   {:else if step===1}
-   {#if favorite}
-    <AddressPreview bind:point bind:address />
-   {:else}
-   <p>{item.slug==='experience'?'Choose the event area or a place connected to your story.':'Choose a town or tap the street map.'} Only an approximate area is saved.</p>
-   <StreetPicker bind:point />
-   {/if}
+   <AddressPreview bind:point bind:address label={item.slug==='spot'?'Give the park address or nearby intersection.':'Give a public address or nearby intersection.'} />
   {:else}
    <article>
     <div class="row between"><h2>{title}</h2><button class="button" on:click={()=>move(0)}>Edit story</button></div>
@@ -255,17 +244,15 @@
     {/each}
     <div class="row between"><span>Approximate area<br />{point?.latitude}, {point?.longitude}</span><button class="button" on:click={()=>move(1)}>Edit location</button></div>
    </article>
-   {#if favorite}
-    <section aria-labelledby="spot-data-heading">
-     <h2 id="spot-data-heading">Add More Data <span class="fine">(optional)</span></h2>
-     <TagEditor bind:tags disabled={busy} />
-     <label>Your name<input type="text" autocomplete="name" maxlength="100" bind:value={name} /></label>
-     <label class="anonymous"><input type="checkbox" bind:checked={anonymous} /> Anonymous</label>
-     <p class="fine">Your name updates your profile. Anonymous hides your name on this story only. Site admins can still see your account.</p>
-    </section>
-   {/if}
-   {#if favorite}<p>By {anonymous?'Anonymous':name.trim() || profileName}</p>{/if}
-   <p>After approval, your byline, title, story{photos.length?", photos":""}{favorite && tags.length?", tags":""} and approximate area will be public. Leave out private details and sensitive locations.</p>
+   <section aria-labelledby="spot-data-heading">
+    <h2 id="spot-data-heading">Add More Data <span class="fine">(optional)</span></h2>
+    <TagEditor bind:tags disabled={busy} />
+    <label>Your name<input type="text" autocomplete="name" maxlength="100" bind:value={name} /></label>
+    <label class="anonymous"><input type="checkbox" bind:checked={anonymous} /> Anonymous</label>
+    <p class="fine">Your name updates your profile. Anonymous hides your name on this story only. Site admins can still see your account.</p>
+   </section>
+   <p>By {anonymous?'Anonymous':name.trim() || profileName}</p>
+   <p>After approval, your byline, title, story{photos.length?", photos":""}{tags.length?", tags":""} and approximate area will be public. Leave out private details and sensitive locations.</p>
   {/if}
   <div class="actions">
    {#if step===0}
@@ -280,9 +267,6 @@
     <button class="button primary" disabled={!point} on:click={()=>save(true)}>Add to map for review</button>
    {/if}
   </div>
-  {#if !favorite && step<2}
-   <button class="text-button save" disabled={uploading || !title.trim() || !story.trim() || saved===snapshot} on:click={()=>save(false)}>Save privately</button>
-  {/if}
  </fieldset>
 {/if}
 {#if error}<p role="alert" class="alert">{error}</p>{/if}
@@ -309,6 +293,5 @@
  .spot-photo {display:block;width:100%;max-height:32dvh;object-fit:contain;margin:.7rem 0;border-radius:.8rem}
  .story {white-space:pre-wrap;max-height:32dvh;overflow:auto;padding:.75rem 0;border-block:1px solid var(--line)}
  .actions {display:grid;grid-template-columns:auto 1fr;gap:.6rem;margin-top:1rem}
- .save {min-height:44px;font-size:.925rem}
  .button {padding-inline:.8rem;text-align:center}
 </style>

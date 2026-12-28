@@ -5,6 +5,7 @@ export const activities = [
   title:'Tell us about your favorite spot in Skagit',
   description:'Share a place you love and what makes it special.',
   field:'Please name your place in Skagit.', placeholder:'A place in Skagit',
+  storyLabel:'Name a personal moment you enjoyed at this place.',
   prompt:'Please share a picture of one of your favorite places. Please describe what makes this space special for you.'
  },
  {
@@ -12,14 +13,16 @@ export const activities = [
   title:'Is there a spot you know of that needs attention?',
   description:'Point out a place that could use some care.',
   field:'Spot that needs attention', placeholder:'Where did you notice it?',
-  prompt:'What did you notice? Describe what could help this place.'
+  storyLabel:'What did you notice? What could help this place?',
+  prompt:'Share a photo of a place that could use some care.'
  },
  {
-  slug:'experience', id:'storming-the-sound-experience', label:'My Storming the Sound experience',
-  title:'Tell us about your experience at Storming the Sound',
-  description:'Share a new connection, a follow-up or something that excited you.',
+  slug:'experience', id:'storming-the-sound-experience', label:'My day in Skagit',
+  title:'What stood out to you today?',
+  description:'Share a moment, a new connection, or an idea you want to explore.',
   field:'Story title', placeholder:'What stayed with you?',
-  prompt:'Tell us about a new connection, something you want to follow up on, or something new you’re excited about.'
+  storyLabel:'Who did you meet? What sparked your curiosity? Is there something you’d like to follow up on?',
+  prompt:'Tell us about a moment from your day. Add a photo if you have one.'
  }
 ];
 

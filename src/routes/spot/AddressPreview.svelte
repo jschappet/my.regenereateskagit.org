@@ -4,6 +4,7 @@
  import StreetPicker from './StreetPicker.svelte';
  import {locate} from './lookup.mjs';
 
+ export let label:string;
  export let address:string;
  export let point:MapLocation|null;
  type Result={pin:MapLocation,label:string};
@@ -54,7 +55,7 @@
 </script>
 
 <form on:submit|preventDefault={search}>
- <label>Give the park address or nearby intersection.
+ <label>{label}
   <input type="text" bind:value={address} on:input={changed} enterkeyhint="search"
    maxlength="180" placeholder="Main St & Fairhaven Ave, Burlington" aria-describedby="lookup-note" />
  </label>

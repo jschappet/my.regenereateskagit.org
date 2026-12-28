@@ -16,7 +16,7 @@
  let input:HTMLInputElement;
  const title='Paper story · '+sheet;
  let tree:WorkspaceTree={version:1,trashedIds:[],entries:[{
-  id:1,parentId:null,interest:title,status:'Active',tags:['storming-the-sound','paper-story',sheet],
+  id:1,parentId:null,interest:title,status:'Active',tags:['skagit-story','paper-story',sheet],
   location:'',notes:'',metadata:{sheetId:sheet},photos:[]
  }]};
  async function open() {

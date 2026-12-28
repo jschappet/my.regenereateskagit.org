@@ -1,4 +1,4 @@
-# Storming the Sound · three ways to share a story
+# Skagit stories · three ways to share a story
 
 Updated December 25, 2026. This is a temporary event workflow. Keep work for the presentation limited to registration, login, one private story per activity, submission, approval, and map display. The only supporting work is sharing this activity by short link and QR code.
 
@@ -6,8 +6,8 @@ Updated December 25, 2026. This is a temporary event workflow. Keep work for the
 
 1. Deploy the member app to my.regenerateskagit.org. Confirm that Heron already supports Work Set onboarding, email verification, member drafts, story submission, reviewer approval and the member map. See [Work Set onboarding](README.md#work-set-onboarding). The event code introduces no new API or database migration.
 2. Open [the invitation screen](https://my.regenerateskagit.org/?share) on the projector. The [downloadable QR code](static/spot-qr.svg) and **my.regenerateskagit.org/** both open the same activity. Do not distribute the code until the production route is live.
-3. Ask attendees to choose **A favorite spot**, **A spot that needs attention**, or **My Storming the Sound experience**. Then register and verify email or sign in. If verification opens in another browser, scan again and choose the same activity.
-4. Follow the progress bar through **Write**, **Location** and **Review**. Write about a place you love, a place that needs care, or a connection or idea from the event. Next saves each step privately. On Location, choose a town or tap the street map. For an event reflection, choose the event area or a place connected to the story. Only **Add to map for review** sends the story to a reviewer. Return to the choices to start another story.
+3. Ask attendees to choose **A favorite spot**, **A spot that needs attention**, or **My day in Skagit**. Then register and verify email or sign in. If verification opens in another browser, scan again and choose the same activity.
+4. Follow the progress bar through **Write**, **Location** and **Review**. Write about a place you love, a place that needs care, or a connection or idea from your day. Changes save automatically. Add an optional photo on Write. On Location, enter a public address or intersection and check the map preview. On Review, optionally add tags, update your profile name, or choose Anonymous. Only **Add to map for review** sends the story to a reviewer. Return to the choices to start another story.
 5. A designated reviewer opens [Manage Content](https://my.regenerateskagit.org/admin/content/) on a separate device. Refresh submitted stories. Check each story, byline, and approximate location before approving. The queue covers the entire site. Leave doubtful submissions pending. Keep this device off the projector.
 6. Sign in on the presentation device and open [Display map](https://my.regenerateskagit.org/?map). Use **Refresh map** after approvals. This view shows the existing community feed of approved and publicly shared stories. It excludes private drafts and pending submissions, including the presenter's. It is not restricted to this event. The feed provides titles and coordinates. Public site detail pages can lag behind approval.
 
