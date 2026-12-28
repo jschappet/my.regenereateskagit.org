@@ -12,6 +12,8 @@ test('the original event prompt is available, with independent personal stories'
  assert.equal(storyText(tree.commits[0].storyMarkdown),'A **quiet** & green place');
  assert.throws(()=>publicStory(tree.commits[0],'key'));
  assert.equal(eventTree('Trail','Another place',null,'2026-12-23').commits[0].storyTitle,'Trail');
+ assert.equal(shortLink,'https://my.regenerateskagit.org/');
+ // The original printed QR still targets the compatibility route.
  assert.match(readFileSync('static/spot-qr.svg','utf8'),new RegExp(new URL(shortLink).host+'/spot/'));
 });
 
@@ -19,7 +21,7 @@ test('map submissions include only rounded public coordinates, without the priva
  const tree=eventTree('River','Herons',{latitude:48.42315,longitude:-122.33287},'2026-12-23');
  const doc={doc_type:'enter_workspace',submitted_by:7,details:JSON.stringify(tree),revision:{document_id:'test'}};
  const [story]=draftStoryLocations([doc],7);
- assert.equal(story.entry.href,'/spot/?activity=spot');
+ assert.equal(story.entry.href,'/?activity=spot');
  assert.deepEqual(draftStoryLocations([doc],8),[]);
  const copy=publicStory(tree.commits[0],story.publicationKey);
  assert.equal(copy.meta.latitude,48.42);
@@ -80,8 +82,8 @@ test('repeat stories preserve original links and count only the signed-in userâ€
  const docs=[first,repeat,copy];
  const history=activityHistory(docs,7);
  assert.deepEqual(history.map(s=>s.submitted),[true,false]);
- assert.equal(history[0].href,'/spot/?activity=spot');
- assert.equal(history[1].href,'/spot/?activity=spot&story='+id);
+ assert.equal(history[0].href,'/?activity=spot');
+ assert.equal(history[1].href,'/?activity=spot&story='+id);
  assert.equal(draftStoryLocations([repeat],7)[0].entry.href,history[1].href);
  assert.deepEqual(activityHistory(docs,8),[]);
  assert.deepEqual(activityHistory(docs,null),[]);

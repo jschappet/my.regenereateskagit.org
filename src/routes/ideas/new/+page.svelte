@@ -55,7 +55,7 @@
     {:else if $session.loading||$loadingDocuments}
      <p role="status">Loading your workspace…</p>
     {:else if !$session.profile?.authenticated}
-     <a class="text-link" href="/">Sign in to see your workspace</a>
+     <a class="text-link" href="/home/">Sign in to see your workspace</a>
     {:else}
      <div class="source-filters">
       <label>Search by title<input type="search" bind:value={query} on:input={()=>limit=6}/></label>

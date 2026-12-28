@@ -65,11 +65,11 @@
     const result = await api.call<{onboarded:boolean}>('login', {}, new URLSearchParams({username:username.trim(), password}));
     if (invited && !result?.onboarded) await openExisting();
     else if (returnToSpot) {
-     let destination='/spot/';
+     let destination='/';
      try {
       const slug=localStorage.getItem('sts-activity');
       const sheet=sheetId(localStorage.getItem('sts-sheet'));
-      destination=sheet ? '/spot/?sheet='+sheet : activityUrl(activities.find(item=>item.slug===slug));
+      destination=sheet ? '/?sheet='+sheet : activityUrl(activities.find(item=>item.slug===slug));
       localStorage.removeItem('sts-return-until');
       localStorage.removeItem('sts-activity');
       localStorage.removeItem('sts-sheet');
@@ -89,7 +89,7 @@
 
 <svelte:head><title>Join · Regenerate Skagit</title><meta name="robots" content="noindex"/></svelte:head>
 <main class="recovery-page">
- <a href="/" class="eyebrow">Regenerate Skagit · Raft</a>
+ <a href="/home/" class="eyebrow">Regenerate Skagit · Raft</a>
  <section class="panel">
  {#if sent}
   <h1>Check your email</h1>
@@ -129,8 +129,8 @@
   {/each}
  {/if}
  {#if error}<p role="alert" class="alert">{error}</p>{/if}
- {#if login && !invited}<a class="text-link" href="/spot/">Storming the Sound — choose a story</a>{/if}
- <a class="text-link" href="/">Back to workspace</a>
+ {#if login && !invited}<a class="text-link" href="/">Storming the Sound — choose a story</a>{/if}
+ <a class="text-link" href="/home/">Back to workspace</a>
  </section>
 </main>
 <style>

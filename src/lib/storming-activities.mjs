@@ -30,7 +30,7 @@ export function repeatId(value) {
 
 export function activityUrl(item, workspace='') {
  const id=repeatId(workspace);
- return item ? '/spot/?activity='+item.slug+(id?'&story='+id:'') : '/spot/';
+ return item ? '/?activity='+item.slug+(id?'&story='+id:'') : '/';
 }
 
 export function workspaceKey(item, user) {

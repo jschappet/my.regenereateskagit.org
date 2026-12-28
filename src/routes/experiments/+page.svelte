@@ -67,6 +67,6 @@
  {/key}
 {:else}
  <div class="empty-card"><h2>This experiment isn’t in your workspace.</h2>
-  <a class="button primary" href="/">Back to my workspace</a>
+  <a class="button primary" href="/home/">Back to my workspace</a>
  </div>
 {/if}

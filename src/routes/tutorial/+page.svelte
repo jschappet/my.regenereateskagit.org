@@ -16,7 +16,7 @@
    {#if $session.profile?.authenticated}
     <button class="button primary" type="button" on:click={()=>openCreate()}>Start an experiment</button>
    {:else}
-    <a class="button primary" href="/">Sign in to start an experiment</a>
+    <a class="button primary" href="/home/">Sign in to start an experiment</a>
    {/if}
    <a class="button secondary" href="/ideas/new/">Start a new Idea</a>
   </li>

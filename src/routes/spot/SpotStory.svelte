@@ -214,7 +214,7 @@
  {#if copy?.status==='submitted'}<p>Once a reviewer approves your story, refresh the map to see it.</p>{/if}
  <div class="row wrap">
   <button class="button primary" on:click={()=>goto(activityUrl(item,crypto.randomUUID()))}>{item.slug==='experience'?'Add Another Experience':'Add Another Spot'}</button>
-  <a class="button" href="/spot/?map">View map</a>
+  <a class="button" href="/?map">View map</a>
  </div>
 {:else}
  <div class="row between status">
@@ -269,7 +269,7 @@
   {/if}
   <div class="actions">
    {#if step===0}
-    <a class="button" href="/spot/">Back</a>
+    <a class="button" href="/">Back</a>
    {:else}
     <button class="button" on:click={()=>move(step-1)}>Back</button>
    {/if}

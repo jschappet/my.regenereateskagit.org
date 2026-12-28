@@ -4,7 +4,7 @@ import {mapLocation} from '../../lib/enter-location.mjs';
 import {answerSource} from '../../lib/story-title.mjs';
 
 import {activities} from '../../lib/storming-activities.mjs';
-export const shortLink = 'https://my.regenerateskagit.org/spot/';
+export const shortLink = 'https://my.regenerateskagit.org/';
 
 /** @returns {import('../enter/workspaces').WorkspaceTree & {commits: import('../enter/workspaces').WorkCommit[]}} */
 export function eventTree(title, story, point, now, item = activities[0], tags = [], images = []) {

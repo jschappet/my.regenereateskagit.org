@@ -99,7 +99,7 @@
    <figure><img src={photo.url} alt={photo.description} /><figcaption>{photo.description}</figcaption></figure>
   {/each}
  {/if}
- <a class="button" href="/spot/?sheet">Enter another sheet ID</a>
+ <a class="button" href="/?sheet">Enter another sheet ID</a>
 {/if}
 {#if error}<p class="alert" role="alert">{error}</p>{/if}
 

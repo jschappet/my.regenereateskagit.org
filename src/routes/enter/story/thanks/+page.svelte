@@ -11,7 +11,7 @@
    <li>When your story is published, we’ll send a notification to the email address on your account.</li>
   </ol>
   <div class="row wrap">
-   <a class="button primary" href="/">Return to My Workspace</a>
+   <a class="button primary" href="/home/">Return to My Workspace</a>
    <a class="text-link" href="https://regenerateskagit.org/experiments/map/">Visit the public map</a>
   </div>
  </section>

@@ -35,7 +35,7 @@ def page(c, code):
     text(42,744,'REGENERATE SKAGIT    /    STORMING THE SOUND','Helvetica-Bold',10,green)
     text(42,699,'My Skagit story','Times-Bold',37)
     text(43,675,'Choose one prompt. Write or sketch your story below.')
-    url = 'https://my.regenerateskagit.org/spot/?sheet=' + code
+    url = 'https://my.regenerateskagit.org/?sheet=' + code
     qr = QrCodeWidget(url,barWidth=100,barHeight=100,barLevel='Q',barBorder=4)
     d = Drawing(100,100)
     d.add(qr)
@@ -67,7 +67,7 @@ def page(c, code):
     text(53,90,'Keep the paper and photo together','Helvetica-Bold',12)
     text(53,73,'Scan the code above, sign in and upload a photo of this page or a picture that goes with it.',size=10.5)
     text(53,57,'No phone? Give the sheet to the event team if you want their help uploading it.',size=10.5)
-    text(53,42,'my.regenerateskagit.org/spot/    •    Paper story    •    '+code,'Helvetica-Bold',10,green)
+    text(53,42,'my.regenerateskagit.org/    •    Paper story    •    '+code,'Helvetica-Bold',10,green)
     c.showPage()
 
 
