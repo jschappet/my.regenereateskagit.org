@@ -23,10 +23,41 @@ export const activities = [
  }
 ];
 
-export function activityUrl(item) {
- return item ? '/spot/?activity='+item.slug : '/spot/';
+// Original workspaces use deterministic version-5 IDs. Only repeats need a URL parameter.
+export function repeatId(value) {
+ return typeof value==='string' && /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(value)?value.toLowerCase():'';
+}
+
+export function activityUrl(item, workspace='') {
+ const id=repeatId(workspace);
+ return item ? '/spot/?activity='+item.slug+(id?'&story='+id:'') : '/spot/';
 }
 
 export function workspaceKey(item, user) {
  return 'storming-the-sound:'+item.slug+':'+user;
+}
+
+
+const submittedStatuses=new Set(['submitted','approved','deployed','changes_requested','rejected']);
+/** @returns {Array<{item:typeof activities[number],workspace:string,href:string,submitted:boolean,title:string,status:string}>} */
+export function activityHistory(documents,user){
+ if(user==null)return [];
+ const own=documents.filter(doc=>doc.submitted_by===user && doc.status!=='deleted');
+ const copies=new Map(own.filter(doc=>doc.doc_type==='experiment')
+  .map(doc=>[doc.meta?.experiment_id,doc]));
+ return own.flatMap(doc=>{
+  if(doc.doc_type!=='enter_workspace' || !doc.details)return [];
+  let tree;
+  try{tree=JSON.parse(doc.details);}catch{return [];}
+  if(!Array.isArray(tree?.commits))return [];
+  const workspace=doc.revision.document_id;
+  return tree.commits.flatMap(commit=>{
+   const item=activities.find(a=>a.id===commit?.id);
+   if(!item)return [];
+   const copy=copies.get('raft-story-enter-'+workspace+'-'+item.id);
+   const submitted=submittedStatuses.has(copy?.status);
+   return [{item,workspace,href:activityUrl(item,workspace),submitted,
+    title:commit.storyTitle?.trim() || item.label,status:submitted?copy.status:'draft'}];
+  });
+ });
 }

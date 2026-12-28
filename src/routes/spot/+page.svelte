@@ -1,13 +1,13 @@
 <script lang="ts">
  import {page} from '$app/stores';
- import {api, bootstrap, message, session, signOut} from '$lib/workspace';
+ import {api, bootstrap, documents, message, session, signOut} from '$lib/workspace';
  import type {Source} from '$lib/onboarding';
  import ExperimentMap from '$lib/ExperimentMap.svelte';
  import {sheetId} from '$lib/paper-story.mjs';
  import PaperStory from './PaperStory.svelte';
  import {goto} from '$app/navigation';
  import SpotStory from './SpotStory.svelte';
- import {activities,activityUrl} from '$lib/storming-activities.mjs';
+ import {activities,activityUrl,activityHistory,repeatId} from '$lib/storming-activities.mjs';
  import {shortLink} from './event.mjs';
 
  let register = !$page.url.searchParams.has('map'), busy = false, sent = false;
@@ -19,6 +19,9 @@
  $: map = $page.url.searchParams.has('map');
  $: share = $page.url.searchParams.has('share');
  $: choice = activities.find(item => item.slug === $page.url.searchParams.get('activity'));
+ $: storyId=repeatId($page.url.searchParams.get('story'));
+ $: historyItems=activityHistory($documents,$session.profile?.user?.id);
+ $: completed=new Set(historyItems.filter(story=>story.submitted).map(story=>story.item.slug));
  $: reviewer = $session.profile?.roles.some(role => ['reviewer','admin'].includes(role));
 
  async function authenticate() {
@@ -87,11 +90,19 @@
       {:else if i===1}<path d="M12 22S4 14 4 9a8 8 0 1 1 16 0c0 5-8 13-8 13Z M12 5v5m0 3v.2"/>
       {:else}<path d="M3 4h18v13H10l-6 4v-4H3z M7 9h10M7 13h6"/>{/if}
      </svg>
-     <span><strong>{item.label}</strong>{item.description}</span>
+     <span><strong>{item.label}</strong>{item.description}{#if completed.has(item.slug)}<small>✓ Submitted</small>{/if}</span>
      <span aria-hidden="true">→</span>
     </a>
    {/each}
   </nav>
+  {#if completed.size}
+   <section class="history">
+    <h2>Your stories</h2>
+    {#each historyItems as story}
+     <a href={story.href}><strong>{story.title}</strong><span>{story.status.replaceAll('_',' ')}</span></a>
+    {/each}
+   </section>
+  {/if}
   <p><a href="/spot/?sheet">Paper story</a> · Enter your sheet ID to add a photo.</p>
  {:else if !$session.profile?.authenticated}
   <h1>{sheet ? 'Paper story · '+sheet : map ? 'Display the map' : choice?.label}</h1>
@@ -120,7 +131,7 @@
   <div class="row wrap between"><h1>Skagit stories</h1><button class="button" on:click={() => refresh++}>Refresh map</button></div>
   {#key refresh}<ExperimentMap presentation />{/key}
  {:else if choice}
-  {#key choice.slug + $session.profile.user?.id}<SpotStory user={$session.profile.user!.id} item={choice} />{/key}
+  {#key choice.slug + $session.profile.user?.id + storyId}<SpotStory {storyId} user={$session.profile.user!.id} item={choice} />{/key}
  {/if}
  {#if error}<p class="alert" role="alert">{error}</p>{/if}
  <footer class="row wrap">
@@ -147,6 +158,10 @@
  .choice {display:grid;grid-template-columns:1.65rem 1fr auto;gap:.85rem;align-items:center;padding:1.15rem 1rem;border:1px solid #bccfb6;border-radius:1rem;background:#e5efdc;text-decoration:none;line-height:1.4;font-weight:400;color:#26482e}
  .choice:nth-child(2){background:#fbecd7;border-color:#e6caa7;color:#6a421f}
  .choice:nth-child(3){background:#e1eef0;border-color:#b7d1d6;color:#214955}
+ .choice small {display:block;width:fit-content;margin-top:.4rem;padding:.15rem .55rem;border-radius:999px;background:#eee;color:#414141;font-weight:600}
+ .history {margin:1.5rem 0}
+ .history a {display:flex;justify-content:space-between;gap:1rem;padding:.8rem 0;border-bottom:1px solid var(--line)}
+ .history span {flex-shrink:0;text-transform:capitalize}
  .choice strong {display:block;font:600 1.32rem/1.15 var(--serif);margin-bottom:.35rem}
  .choice svg {width:100%;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round}
  .choice span:last-child {font-size:1.4rem}
