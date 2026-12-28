@@ -56,7 +56,7 @@
  let pending:Promise<void>|null=null;
  let timer:ReturnType<typeof setTimeout>;
  const steps=['Write','Location','Review'];
- let step=0;
+ let step=0,editingRevision=false;
  let heading:HTMLHeadingElement;
  beforeNavigate(({cancel,willUnload,to,type})=>{
   if(uploading){cancel();return;}
@@ -197,9 +197,20 @@
  <p role="status">Opening your story…</p>
 {:else if !ready}
  <button class="button" on:click={open}>Retry</button>
-{:else if locked}
- <h2>{copy?.status==='rejected'?'Story declined':approved?'Your story is on the map':'Your story is awaiting review'}</h2>
- <p>{title}</p>
+{:else if locked || (copy?.status==='changes_requested' && !editingRevision)}
+ <p class="review-status">{copy?.status==='rejected'?'Story declined':copy?.status==='changes_requested'?'Changes requested':approved?'Your story is on the map':'Your story is awaiting review'}</p>
+ <article class="reading" aria-labelledby="story-title">
+  <h1 id="story-title">{title || copy?.title}</h1>
+  {#if copy?.author}<p class="byline">By {copy.author}</p>{/if}
+  {#each photos as photo}
+   <img class="spot-photo" src={photo.url} alt={photo.description} />
+  {/each}
+  <p class="prose">{story}</p>
+ </article>
+ {#if copy?.status==='changes_requested'}
+  <p>{copy.review_notes || 'Please revise your story and submit again.'}</p>
+  <button class="button" on:click={()=>editingRevision=true}>Edit story</button>
+ {/if}
  {#if copy?.status==='submitted'}<p>Once a reviewer approves your story, refresh the map to see it.</p>{/if}
  <div class="row wrap">
   <button class="button primary" on:click={()=>goto(activityUrl(item,crypto.randomUUID()))}>{item.slug==='experience'?'Add Another Experience':'Add Another Spot'}</button>
@@ -287,6 +298,11 @@
  label {margin:.9rem 0}
  textarea {line-height:1.5;display:block}
  article {padding:1rem;border:1px solid var(--line);border-radius:1rem;background:#fffefa}
+ .review-status {font-size:.925rem;font-weight:600;color:#315a42}
+ .reading {margin:1rem 0;padding:clamp(1rem,5vw,2rem);border-top:4px solid #527656;overflow-wrap:anywhere}
+ .reading h1 {font:600 clamp(1.8rem,6vw,2.5rem)/1.15 var(--serif);margin:0;color:#203e29}
+ .reading .byline {font-size:.95rem;margin:.5rem 0 0}
+ .reading .prose {white-space:pre-wrap;font:1.2rem/1.65 var(--serif);color:#27372b;border-top:1px solid var(--line);padding-top:1rem;margin:1rem 0 0}
  #spot-data-heading {margin-top:1.25rem}
  .anonymous {display:flex;align-items:center;gap:.6rem;min-height:44px}
  .anonymous input {width:1.25rem;height:1.25rem;margin:0}
