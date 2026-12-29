@@ -2,6 +2,7 @@
  import {onMount} from 'svelte';
  import {goto} from '$app/navigation';
  import {api} from './workspace';
+ import {attentionAnswers,attentionQuestions} from './attention-story.mjs';
  import {storyText} from './markdown.mjs';
 
  export let id:string;
@@ -33,7 +34,13 @@
    {#each story.images as image}
     <img src={image} alt={story.title} referrerpolicy="no-referrer" on:error={event=>event.currentTarget.setAttribute('hidden','')} />
    {/each}
-   <p class="prose">{storyText(story.body)}</p>
+   {#if story.body.startsWith('## ' + attentionQuestions[0].heading + '\n')}
+    {#each attentionAnswers(story.body) as answer,i}
+     {#if answer}<h2>{attentionQuestions[i].heading}</h2><p class="prose">{answer}</p>{/if}
+    {/each}
+   {:else}
+    <p class="prose">{storyText(story.body)}</p>
+   {/if}
   </article>
  {:else if failed}
   <p role="alert">This story is unavailable. Return to the map and refresh the stories.</p>

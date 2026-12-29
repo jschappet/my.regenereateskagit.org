@@ -15,11 +15,11 @@
  let username = '', email = '', password = '', error = '', copied = false;
  let refresh = 0;
  let typedSheet = '';
- let placeShared=false;
- $: if(choice || paper || map || share || !$session.profile?.authenticated)placeShared=false;
- async function submitted(place:boolean){
+ let sharedActivity='';
+ $: if(choice || paper || map || share || !$session.profile?.authenticated)sharedActivity='';
+ async function submitted(slug:string){
   await goto('/',{replaceState:true});
-  placeShared=place;
+  sharedActivity=slug;
  }
  $: paper = $page.url.searchParams.has('sheet');
  $: sheet = sheetId($page.url.searchParams.get('sheet'));
@@ -68,7 +68,7 @@
 </script>
 
 <svelte:head><title>Share your story · Regenerate Skagit</title></svelte:head>
-<main class:wide={map}>
+<main class:wide={map} class:botanical={!map && !paper && !share}>
  <header><a href="/">✳ Regenerate Skagit</a><a href="/?share">Invite a Friend</a></header>
  {#if share}
   <h1>Choose your Skagit story</h1>
@@ -92,7 +92,9 @@
   </form>
  {:else if !paper && !map && !choice}
   <h1>Choose your story</h1>
-  {#if placeShared}
+  {#if sharedActivity==='attention'}
+   <p class="thanks" role="status">Thank you for sharing what needs attention in your community.</p>
+  {:else if sharedActivity==='spot'}
    <p class="thanks" role="status">Thank you for sharing a place you care about.</p>
   {/if}
   <p>Pick a place or a moment to share. You can come back for another story.</p>
@@ -157,6 +159,22 @@
 <style>
  main {width:100%;max-width:38rem;min-width:0;margin:auto;padding:1.25rem;overflow-wrap:anywhere}
  main.wide {max-width:78rem}
+ @media screen {
+  .botanical {
+   --side:clamp(5vw,calc((100vw - 38rem) / 2),12rem);
+   --edge:clamp(3.5rem,12vw,9rem);
+   position:relative;background:#f8f7f2;box-shadow:0 0 .6rem .15rem #f8f7f2;
+   width:calc(100% - 2 * var(--side));
+   margin-block:var(--edge);
+  }
+  .botanical::before {
+   content:"";position:absolute;pointer-events:none;
+   inset:calc(-1 * var(--edge)) calc(-1 * var(--side));
+   border-style:solid;border-color:transparent;border-width:var(--edge) max(var(--side),3rem);
+   border-image:url('/skagit-botanical.jpg') 210 185 210 185 / 1 / 0 stretch round;
+   z-index:-1;
+  }
+ }
  header,footer {display:flex;flex-wrap:wrap;gap:.5rem 1rem;justify-content:space-between;align-items:center;padding:.75rem 0;border-bottom:1px solid var(--line)}
  footer {border-top:1px solid var(--line);border-bottom:none;margin-top:2rem}
  a,.text-button {font-size:.9rem;font-weight:600;color:#315a42;text-decoration:underline;text-underline-offset:3px}

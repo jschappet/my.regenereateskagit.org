@@ -11,12 +11,12 @@ export const activities = [
  },
  {
   color:'#ae4911', iconPath:'M12 22S4 14 4 9a8 8 0 1 1 16 0c0 5-8 13-8 13Z M12 5v5m0 3v.2',
-  slug:'attention', id:'storming-the-sound-attention', label:'A spot that needs attention',
-  title:'Is there a spot you know of that needs attention?',
-  description:'Point out a place that could use some care.',
-  field:'Spot that needs attention', placeholder:'Where did you notice it?',
-  storyLabel:'What did you notice? What could help this place?',
-  prompt:'Share a photo of a place that could use some care.'
+  slug:'attention', id:'storming-the-sound-attention', label:'Something that needs attention',
+  title:'What needs more care?',
+  description:'Share a place, group of people or issue that could use support.',
+  field:'What place, group of people or issue are you thinking about?', placeholder:'A place, group or issue',
+  storyLabel:'Your response',
+  prompt:'Share a photo of what needs attention.'
  },
  {
   color:'#16628a', iconPath:'M3 4h18v13H10l-6 4v-4H3z M7 9h10M7 13h6',
