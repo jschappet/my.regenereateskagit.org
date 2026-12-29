@@ -1,14 +1,16 @@
 // Keep the original spot key and commit ID so existing stories still open.
 export const activities = [
  {
-  slug:'spot', id:'storming-the-sound', label:'A favorite spot',
-  title:'Tell us about your favorite spot in Skagit',
+  color:'#286341', iconPath:'M12 21S2 14 2 8a5 5 0 0 1 10-1A5 5 0 0 1 22 8c0 6-10 13-10 13Z',
+  slug:'spot', id:'storming-the-sound', label:'A place you love',
+  title:'A place you love',
   description:'Share a place you love and what makes it special.',
-  field:'Please name your place in Skagit.', placeholder:'A place in Skagit',
-  storyLabel:'Name a personal moment you enjoyed at this place.',
-  prompt:'Please share a picture of one of your favorite places. Please describe what makes this space special for you.'
+  field:'What place came to mind first?', placeholder:'A place in Skagit',
+  storyLabel:'Your reflection',
+  prompt:'Share a picture of a place you love in Skagit County, or skip this step.'
  },
  {
+  color:'#ae4911', iconPath:'M12 22S4 14 4 9a8 8 0 1 1 16 0c0 5-8 13-8 13Z M12 5v5m0 3v.2',
   slug:'attention', id:'storming-the-sound-attention', label:'A spot that needs attention',
   title:'Is there a spot you know of that needs attention?',
   description:'Point out a place that could use some care.',
@@ -17,6 +19,7 @@ export const activities = [
   prompt:'Share a photo of a place that could use some care.'
  },
  {
+  color:'#16628a', iconPath:'M3 4h18v13H10l-6 4v-4H3z M7 9h10M7 13h6',
   slug:'experience', id:'storming-the-sound-experience', label:'My day in Skagit',
   title:'What stood out to you today?',
   description:'Share a moment, a new connection, or an idea you want to explore.',

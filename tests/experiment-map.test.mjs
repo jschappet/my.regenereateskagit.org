@@ -48,7 +48,7 @@ test('community locations stay separate from personal pins even at the same coor
  assert.equal(place.coordinateKey,'-122.33,48.42');
  assert.equal(place.community,true);
  assert.equal(place.stories.length,2);
- assert.equal(place.stories[0].href,'/view/?id=experiment');
+ assert.deepEqual(place.stories.map(s=>s.href),['/?map&read=story','/?map&read=other']);
 });
 
 test('located Enter stories appear with private draft links and address-only stories remain discoverable',()=>{
@@ -86,4 +86,31 @@ test('reviewed stories at one location are separated by ownership and own storie
  assert.equal(mine.stories[0].href,ownStory.entry.href);
  assert.equal(others.community,true);
  assert.notEqual(mine.key,others.key);
+});
+
+test('pin previews use the submitted cover, never a newer draft or unselected upload',async()=>{
+ const {communityMapPlaces}=await import('../src/lib/experiment-map.mjs');
+ const tree={version:1,entries:[{id:1}],commits:[{id:'a',startingEnterId:1,storyTitle:'Trail',
+  storyLocation:{kind:'map',...point},storyUploads:[{url:'/unselected.jpg'}],
+  storyMarkdown:'Walk\n\n![Trail](</draft.jpg>)'}]};
+ const [story]=draftStoryLocations([{...draft('a','enter_workspace'),submitted_by:7,details:JSON.stringify(tree)}],7);
+ assert.equal(story.entry.image,'/draft.jpg');
+ const [place]=communityMapPlaces([
+  {id:'1',title:'Trail',is_mine:true,story_key:story.publicationKey,image_url:'/approved.jpg',...point},
+  {id:'2',title:'River',is_mine:true,story_key:story.publicationKey,...point}
+ ],[story]);
+ assert.deepEqual(place.stories.map(s=>s.image),['/approved.jpg',null]);
+});
+
+test('three story types at the same location keep distinct icons, colors and counts',async()=>{
+ const {activities}=await import('../src/lib/storming-activities.mjs');
+ const {communityMapPlaces}=await import('../src/lib/experiment-map.mjs');
+ const rows=activities.map(item=>({...point,id:item.id,title:item.title,story_type:item.slug,location_precision:'area'}));
+ const pins=communityMapPlaces([...rows,{...rows[0],id:'another'}]);
+ assert.deepEqual(pins.map(pin=>pin.stories.length),[2,1,1]);
+ assert.equal(new Set(pins.map(pin=>pin.activity.iconPath)).size,3);
+ assert.equal(new Set(pins.map(pin=>pin.activity.color)).size,3);
+ const tree={version:1,entries:[],commits:activities.map(item=>({id:item.id,storyTitle:item.title,storyLocation:{kind:'map',...point}}))};
+ const drafts=draftStoryLocations([{...draft('a','enter_workspace'),submitted_by:7,details:JSON.stringify(tree)}],7);
+ assert.deepEqual(draftStoryPlaces(drafts).map(pin=>pin.activity.slug),['spot','attention','experience']);
 });

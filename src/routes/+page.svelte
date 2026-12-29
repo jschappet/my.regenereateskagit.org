@@ -2,6 +2,7 @@
  import {page} from '$app/stores';
  import {api, bootstrap, documents, message, session, signOut} from '$lib/workspace';
  import type {Source} from '$lib/onboarding';
+ import MapStory from '$lib/MapStory.svelte';
  import ExperimentMap from '$lib/ExperimentMap.svelte';
  import {sheetId} from '$lib/paper-story.mjs';
  import PaperStory from './spot/PaperStory.svelte';
@@ -14,8 +15,15 @@
  let username = '', email = '', password = '', error = '', copied = false;
  let refresh = 0;
  let typedSheet = '';
+ let placeShared=false;
+ $: if(choice || paper || map || share || !$session.profile?.authenticated)placeShared=false;
+ async function submitted(place:boolean){
+  await goto('/',{replaceState:true});
+  placeShared=place;
+ }
  $: paper = $page.url.searchParams.has('sheet');
  $: sheet = sheetId($page.url.searchParams.get('sheet'));
+ $: readId=$page.url.searchParams.get('read');
  $: map = $page.url.searchParams.has('map');
  $: share = $page.url.searchParams.has('share');
  $: choice = activities.find(item => item.slug === $page.url.searchParams.get('activity'));
@@ -84,16 +92,17 @@
   </form>
  {:else if !paper && !map && !choice}
   <h1>Choose your story</h1>
+  {#if placeShared}
+   <p class="thanks" role="status">Thank you for sharing a place you care about.</p>
+  {/if}
   <p>Pick a place or a moment to share. You can come back for another story.</p>
   <nav aria-label="Choose a story">
-   {#each activities as item,i}
+   {#each activities as item}
     <a class="choice" href={activityUrl(item,nextIds.get(item.slug))}>
      <svg viewBox="0 0 24 24" aria-hidden="true">
-      {#if i===0}<path d="M12 21S2 14 2 8a5 5 0 0 1 10-1A5 5 0 0 1 22 8c0 6-10 13-10 13Z"/>
-      {:else if i===1}<path d="M12 22S4 14 4 9a8 8 0 1 1 16 0c0 5-8 13-8 13Z M12 5v5m0 3v.2"/>
-      {:else}<path d="M3 4h18v13H10l-6 4v-4H3z M7 9h10M7 13h6"/>{/if}
+      <path d={item.iconPath}/>
      </svg>
-     <span><strong>{item.label}</strong>{item.slug==='spot' && completed.has(item.slug)?'Share another favorite spot.':item.description}{#if completed.has(item.slug)}<small>✓ Submitted</small>{/if}</span>
+     <span><strong>{item.label}</strong>{item.slug==='spot' && completed.has(item.slug)?'Share another place you love.':item.description}{#if completed.has(item.slug)}<small>✓ Submitted</small>{/if}</span>
      <span aria-hidden="true">→</span>
     </a>
    {/each}
@@ -133,8 +142,9 @@
  {:else if map}
   <div class="row wrap between"><h1>Skagit stories</h1><button class="button" on:click={() => refresh++}>Refresh map</button></div>
   {#key refresh}<ExperimentMap presentation />{/key}
+  {#if readId}{#key readId}<MapStory id={readId} />{/key}{/if}
  {:else if choice}
-  {#key choice.slug + $session.profile.user?.id + storyId}<SpotStory {storyId} user={$session.profile.user!.id} item={choice} />{/key}
+  {#key choice.slug + $session.profile.user?.id + storyId}<SpotStory {submitted} {storyId} user={$session.profile.user!.id} item={choice} />{/key}
  {/if}
  {#if error}<p class="alert" role="alert">{error}</p>{/if}
  <footer class="row wrap">
@@ -159,6 +169,7 @@
  form > * {min-width:0}
  img {display:block;margin:auto;width:min(100%,46vh)}
  .link a {font-size:clamp(1.1rem,4vw,1.8rem)}
+ .thanks {background:#e5efdc;border-radius:.8rem;padding:1rem;color:#26482e;font-weight:600}
  .choice {display:grid;grid-template-columns:1.65rem 1fr auto;gap:.85rem;align-items:center;padding:1.15rem 1rem;border:1px solid #bccfb6;border-radius:1rem;background:#e5efdc;text-decoration:none;line-height:1.4;font-weight:400;color:#26482e}
  .choice:nth-child(2){background:#fbecd7;border-color:#e6caa7;color:#6a421f}
  .choice:nth-child(3){background:#e1eef0;border-color:#b7d1d6;color:#214955}

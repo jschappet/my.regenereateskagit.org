@@ -5,7 +5,7 @@
  type Upload = {
   id:string; original_filename:string; file_path:string; content_type:string; size_bytes:number;
   uploaded_at:string; uploaded_by:number|null; username:string|null;
-  document_id:string|null; sheet_id:string|null; url?:string;
+  document_id:string|null; sheet_id:string|null; url?:string; full_url?:string;
   review_status:'pending'|'reviewed'|'removed'; removed_at:string|null; removed_by:number|null;
  };
  type Results = {uploads:Upload[];before:number|null};
@@ -98,6 +98,7 @@
     </div>
     <h2>{row.original_filename}</h2>
     <p>{row.username ?? 'Former user'} · {date(row.uploaded_at)} · {size(row.size_bytes)}</p>
+    {#if row.full_url}<a class="text-link" href={row.full_url} target="_blank" rel="noopener noreferrer">View original photo</a>{/if}
     <details>
      <summary>File details</summary>
      <div>Upload ID · {row.id}</div>
@@ -124,7 +125,7 @@
    <h2 id="confirm-title">Permanently remove this file?</h2>
    <strong>{selected.original_filename}</strong>
    {#if selected.sheet_id}<p>Sheet {selected.sheet_id}</p>{/if}
-   <p>This deletes the file from the server. Links to it in stories or other pages will stop working. The removal record stays in the admin history.</p>
+   <p>This deletes {selected.full_url?'both the original and resized photo':'the file'} from the server. Links to it in stories or other pages will stop working. The removal record stays in the admin history.</p>
    {#if dialogError}<p role="alert" class="alert">{dialogError}</p>{/if}
    <div class="row wrap">
     <button class="button" disabled={busy} on:click={()=>dialog.close()}>Cancel</button>
