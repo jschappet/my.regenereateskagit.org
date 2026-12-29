@@ -11,21 +11,21 @@ export const activities = [
  },
  {
   color:'#ae4911', iconPath:'M12 22S4 14 4 9a8 8 0 1 1 16 0c0 5-8 13-8 13Z M12 5v5m0 3v.2',
-  slug:'attention', id:'storming-the-sound-attention', label:'A spot that needs attention',
-  title:'Is there a spot you know of that needs attention?',
-  description:'Point out a place that could use some care.',
-  field:'Spot that needs attention', placeholder:'Where did you notice it?',
-  storyLabel:'What did you notice? What could help this place?',
-  prompt:'Share a photo of a place that could use some care.'
+  slug:'attention', id:'storming-the-sound-attention', label:'Something that needs attention',
+  title:'What needs more care?',
+  description:'Share a place, group of people or issue that could use support.',
+  field:'What place, group of people or issue are you thinking about?', placeholder:'A place, group or issue',
+  storyLabel:'Your response',
+  prompt:'Share a photo of what needs attention.'
  },
  {
   color:'#16628a', iconPath:'M3 4h18v13H10l-6 4v-4H3z M7 9h10M7 13h6',
-  slug:'experience', id:'storming-the-sound-experience', label:'My day in Skagit',
-  title:'What stood out to you today?',
+  slug:'experience', id:'storming-the-sound-experience', label:'Something that happened today',
+  title:'Something that happened today',
   description:'Share a moment, a new connection, or an idea you want to explore.',
-  field:'Story title', placeholder:'What stayed with you?',
-  storyLabel:'Who did you meet? What sparked your curiosity? Is there something you’d like to follow up on?',
-  prompt:'Tell us about a moment from your day. Add a photo if you have one.'
+  field:'What moment comes to mind?', placeholder:'What stayed with you?',
+  storyLabel:'Your response',
+  prompt:'Share a photo of the moment if you have one.'
  }
 ];
 

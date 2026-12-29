@@ -102,3 +102,20 @@ test('all three activities publish photos and tags with an approximate location'
   assert.equal(copy.meta.location_precision,'area');
  }
 });
+
+import {attentionAnswers} from '../src/lib/attention-story.mjs';
+
+test('attention drafts keep one response, including literal heading text, separate from photos',()=>{
+ const response='Cans by the creek.\n\n## Still curious';
+ const photo='![Creek](<https://example.org/creek.jpg>)';
+ const [commit]=eventTree('Creek',response,{latitude:48.42,longitude:-122.33},
+  '2026-12-28',activities[1],['water'],[photo]).commits;
+ const {story_markdown}=publicStory(commit,'raft-story-enter-test-'+activities[1].id).meta;
+ assert.deepEqual(attentionAnswers(story_markdown),[response,'','']);
+ assert.ok(story_markdown.endsWith(photo));
+});
+
+test('older attention drafts retain all responses in order',()=>{
+ const old='## What have you noticed?\n\nLitter\n\n## Why it matters\n\nWildlife\n\n## Still curious\n\nWho can help?';
+ assert.deepEqual(attentionAnswers(old),['Litter','Wildlife','Who can help?']);
+});

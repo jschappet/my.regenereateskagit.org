@@ -9,6 +9,7 @@
  import type {EnterPhoto} from '../enter/sample-tree';
  import {markdownImages,storyText} from '$lib/markdown.mjs';
  import type {MapLocation} from '$lib/enter-location.mjs';
+ import {attentionAnswers,attentionQuestions} from '$lib/attention-story.mjs';
  import ReflectionPrompt from '$lib/ReflectionPrompt.svelte';
  import TagEditor from '$lib/TagEditor.svelte';
  import {normalizeTags} from '$lib/content.mjs';
@@ -17,7 +18,7 @@
  import {eventTree,publicStory} from './event.mjs';
  import {readWorkspaceTree,saveWorkspace} from '../enter/workspaces';
 
- export let submitted:(place:boolean)=>Promise<void>;
+ export let submitted:(slug:string)=>Promise<void>;
  export let user:number;
  export let storyId='';
  export let item:typeof activities[number];
@@ -56,14 +57,15 @@
  let pending:Promise<void>|null=null;
  let timer:ReturnType<typeof setTimeout>;
  const place=item.slug==='spot';
- const steps=place?['Place','Photo','Reflection','Location and details','Review']:['Write','Location','Review'];
+ const attention=item.slug==='attention';
+ const experience=item.slug==='experience';
+ const steps=[place?'Place':attention?'Topic':'Moment','Photo','Reflection','Location and details','Review'];
  const nameStep=0;
- const photoStep=place?1:0;
- const reflectionStep=place?2:0;
+ const photoStep=1;
+ const reflectionStep=2;
  const locationStep=steps.length-2;
  const reviewStep=steps.length-1;
- const headings=place?[activity,'Add a photo','Your reflection','Location and details','Review your story']:
-  [activity,item.slug==='experience'?'Where did it happen?':'Place your spot','Review your story'];
+ const headings=[activity,'Add a photo',experience?'Look back':'Your reflection','Location and details','Review your story'];
  $: canAdvance=(step!==nameStep || !!title.trim()) &&
   (step!==reflectionStep || !!story.trim()) && (step!==locationStep || !!point);
  let step=0,editingRevision=false;
@@ -125,7 +127,8 @@
     const commit=tree.commits?.find(item=>item.id===workId);
     if(!commit)throw new Error('This Work Set has changed. Open your workspace to review it.');
     title=commit.storyTitle??'';
-    story=storyText(commit.storyMarkdown??'');
+    if(attention)story=attentionAnswers(commit.storyMarkdown??'').filter(Boolean).join('\n\n');
+    else story=storyText(commit.storyMarkdown??'');
     point=commit.storyLocation && typeof commit.storyLocation!=='string' && commit.storyLocation.kind==='map'?commit.storyLocation:null;
     photos=markdownImages(commit.storyMarkdown??'');
     const data=tree.entries.find(entry=>entry.id===commit.startingEnterId)?.metadata;
@@ -148,10 +151,13 @@
 
  // Capture the values for this revision before the network request. Editing
  // stays enabled while it runs, and the next revision uses its returned ID.
+ function currentTree(){
+  return eventTree(title,story,point,new Date().toISOString(),item,tags,photos.map(photoMarkdown));
+ }
  async function persist(){
   const revision=snapshot;
   if(revision===saved)return;
-  const tree=eventTree(title,story,point,new Date().toISOString(),item,tags,photos.map(photoMarkdown));
+  const tree=currentTree();
   const previous=workspace && readWorkspaceTree(workspace);
   const updated=previous ? {...previous,commits:previous.commits?.map(item=>item.id===workId?
    {...item,storyTitle:tree.commits[0].storyTitle,storyMarkdown:tree.commits[0].storyMarkdown,storyLocation:tree.commits[0].storyLocation,storyTags:tree.commits[0].storyTags}:item)} : tree;
@@ -181,7 +187,7 @@
   try {
    if(pending)await pending;
    await persist();
-   const payload=submit?publicStory(eventTree(title,story,point,new Date().toISOString(),item,tags,photos.map(photoMarkdown)).commits[0],key):null;
+   const payload=submit?publicStory(currentTree().commits[0],key):null;
    if(!payload)return;
    await api.call('experiment_workspace_ready');
    const current=await find(publicationId);
@@ -197,7 +203,7 @@
   } catch(cause){error=message(cause);return;}
   finally {busy=false;}
   // Release the navigation guard before leaving a successfully submitted story.
-  if(copy.status==='submitted')await submitted(place);
+  if(copy.status==='submitted')await submitted(item.slug);
  }
 </script>
 
@@ -221,7 +227,7 @@
  {/if}
  {#if copy?.status==='submitted'}<p>Once a reviewer approves your story, refresh the map to see it.</p>{/if}
  <div class="row wrap">
-  <button class="button primary" on:click={()=>goto(activityUrl(item,crypto.randomUUID()))}>{place?'Share another place':item.slug==='experience'?'Add Another Experience':'Add Another Spot'}</button>
+  <button class="button primary" on:click={()=>goto(activityUrl(item,crypto.randomUUID()))}>{place?'Share another place':item.slug==='experience'?'Add Another Experience':'Share another concern'}</button>
   <a class="button" href="/?map">View map</a>
  </div>
 {:else}
@@ -250,35 +256,70 @@
    <ReflectionPrompt />
    <p>Now bring to mind a place that matters to you.</p>
   {/if}
+  {#if attention && step===nameStep}
+   <p>Think of something in your community or region that could use support. It might be:</p>
+   <ul>
+    <li>A stream that needs restoring</li>
+    <li>Pollution or waste no one has addressed</li>
+    <li>Farms struggling to stay open</li>
+    <li>People without a place to turn</li>
+    <li>Salmon, forests or wildlife under pressure</li>
+    <li>A community resource that's disappearing</li>
+   </ul>
+   <p>You may know it firsthand, have heard about it, or just be curious.</p>
+   <ReflectionPrompt />
+   <h2>What comes to mind?</h2>
+  {/if}
+  {#if experience && step===nameStep}
+   <p>Think of a moment that stood out, such as:</p>
+   <ul>
+    <li>A workshop or presentation</li>
+    <li>A community gathering or meeting</li>
+    <li>A conversation you didn't expect</li>
+   </ul>
+   <ReflectionPrompt />
+  {/if}
   {#if step===nameStep}
    <label>{item.field}<input bind:value={title} maxlength="150" placeholder={item.placeholder} required /></label>
   {/if}
   {#if step===reflectionStep}
-   {#if place}
+   {#if attention}
+    <div id="reflection-questions">
+     {#each attentionQuestions as question}<p>{question.prompt}</p>{/each}
+     <p class="fine">You don't need to have all the answers.</p>
+    </div>
+   {:else if experience}
+    <div id="reflection-questions">
+     <p>What was meaningful to you today?</p>
+     <p>Is there someone you met or something you connected with that you'd like to explore further?</p>
+     <p>What did you learn or become curious about?</p>
+     <p>What do you want to remember or follow up on?</p>
+    </div>
+   {:else}
     <div id="reflection-questions">
      <p>What do you feel when you think about this place?</p>
      <p>What is it about this place that draws you to it?</p>
      <p>Are there particular details, memories, or experiences that make it special?</p>
     </div>
    {/if}
-   <label>{item.storyLabel}{place?' (required)':''}<textarea rows={place?7:5} aria-describedby={place?'reflection-questions':undefined} bind:value={story} required></textarea></label>
+   <label>{item.storyLabel} (required)<textarea rows={7} aria-describedby="reflection-questions" bind:value={story} required></textarea></label>
   {/if}
   {#if step===locationStep}
    <AddressPreview bind:point bind:address label={place?'Give the park address or nearby intersection.':'Give a public address or nearby intersection.'} />
   {/if}
   {#if step===reviewStep}
    <article>
-    <div class="row between"><h2>{title}</h2><button class="button" on:click={()=>move(nameStep)}>{place?'Edit place':'Edit story'}</button></div>
+    <div class="row between"><h2>{title}</h2><button class="button" on:click={()=>move(nameStep)}>{place?'Edit place':attention?'Edit topic':'Edit moment'}</button></div>
     <p class="story">{story}</p>
-    {#if place}<button class="button" on:click={()=>move(reflectionStep)}>Edit reflection</button>{/if}
+    <button class="button" on:click={()=>move(reflectionStep)}>Edit reflection</button>
     {#each photos as photo}
      <img class="spot-photo" src={photo.url} alt={photo.description} />
     {/each}
-    {#if place}<button class="button" on:click={()=>move(photoStep)}>{photos.length?'Edit photos':'Add Photo'}</button>{/if}
-    <div class="row between"><span>Approximate area<br />{point?.latitude}, {point?.longitude}</span><button class="button" on:click={()=>move(locationStep)}>{place?'Edit details':'Edit location'}</button></div>
+    <button class="button" on:click={()=>move(photoStep)}>{photos.length?'Edit photos':'Add Photo'}</button>
+    <div class="row between"><span>Approximate area<br />{point?.latitude}, {point?.longitude}</span><button class="button" on:click={()=>move(locationStep)}>Edit details</button></div>
    </article>
   {/if}
-  {#if step===(place?locationStep:reviewStep)}
+  {#if step===locationStep}
    <section aria-labelledby="spot-data-heading">
     <h2 id="spot-data-heading">Add More Data <span class="fine">(optional)</span></h2>
     <TagEditor bind:tags disabled={busy} />
@@ -288,7 +329,7 @@
    </section>
   {/if}
   {#if step===reviewStep}
-   {#if place && tags.length}<p>{tags.map(tag=>'#'+tag).join(' ')}</p>{/if}
+   {#if tags.length}<p>{tags.map(tag=>'#'+tag).join(' ')}</p>{/if}
    <p>By {anonymous?'Anonymous':name.trim() || profileName}</p>
    <p>After approval, your byline, title, story{photos.length?", photos":""}{tags.length?", tags":""} and approximate area will be public. Leave out private details and sensitive locations.</p>
   {/if}
@@ -300,9 +341,9 @@
    {/if}
    {#if step<reviewStep}
     <button class="button primary" disabled={uploading || !canAdvance}
-     on:click={()=>move(step+1)}>{place && step===photoStep && !photos.length?'Skip':'Next · '+steps[step+1]} →</button>
+     on:click={()=>move(step+1)}>{step===photoStep && !photos.length?'Skip':'Next · '+steps[step+1]} →</button>
    {:else}
-    <button class="button primary" disabled={!point} on:click={()=>save(true)}>{place?'Share this place':'Add to map for review'}</button>
+    <button class="button primary" disabled={!point} on:click={()=>save(true)}>{attention?'Share what needs attention':place?'Share this place':'Share your story'}</button>
    {/if}
   </div>
  </fieldset>
@@ -329,6 +370,7 @@
  .anonymous {display:flex;align-items:center;gap:.6rem;min-height:44px}
  .anonymous input {width:1.25rem;height:1.25rem;margin:0}
  .spot-photo {display:block;width:100%;max-height:32dvh;object-fit:contain;margin:.7rem 0;border-radius:.8rem}
+ ul {padding-left:1.35rem;line-height:1.55}
  .story {white-space:pre-wrap;max-height:32dvh;overflow:auto;padding:.75rem 0;border-block:1px solid var(--line)}
  .actions {display:grid;grid-template-columns:auto 1fr;gap:.6rem;margin-top:1rem}
  .button {padding-inline:.8rem;text-align:center}
