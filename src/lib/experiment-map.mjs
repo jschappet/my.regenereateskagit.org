@@ -1,3 +1,4 @@
+import {markdownImages} from './markdown.mjs';
 import {activities,activityUrl} from './storming-activities.mjs';
 import {hasStoryDraft,storyFields} from './story-title.mjs';
 import {locationLabel} from './enter-location.mjs';
@@ -14,8 +15,9 @@ export function draftStoryPlaces(stories){
  for(const {entry,point} of stories){
   if(!validPoint(point))continue;
   const {latitude,longitude}=point;
-  const key=longitude+','+latitude;
-  if(!places.has(key))places.set(key,{key,coordinates:[longitude,latitude],stories:[]});
+  const activity=entry.activity;
+  const key=longitude+','+latitude+(activity?':'+activity.slug:'');
+  if(!places.has(key))places.set(key,{key,activity,coordinates:[longitude,latitude],stories:[]});
   places.get(key).stories.push(entry);
  }
  return [...places.values()];
@@ -25,17 +27,18 @@ export function communityMapPlaces(records, ownStories=[]){
  const draftsByKey=new Map(ownStories.map(story=>[story.publicationKey,story.entry]));
  const places=new Map();
  for(const record of records.filter(validPoint)){
-  const {id,title,latitude,longitude,viewer_id,location_precision,is_mine,story_key}=record;
+  const {id,title,latitude,longitude,location_precision,is_mine,story_key}=record;
   const mine=is_mine===true;
   const coordinateKey=longitude+','+latitude;
   const approximate=location_precision==='area';
-  const key=(mine?'mine:':'community:')+coordinateKey+(approximate?':area':'');
-  if(!places.has(key))places.set(key,{key,coordinateKey,community:!mine,approximate,coordinates:[longitude,latitude],stories:[]});
+  const activity=activities.find(item=>item.slug===record.story_type) ?? draftsByKey.get(story_key)?.activity;
+  const key=(mine?'mine:':'community:')+coordinateKey+(approximate?':area':'')+(activity?':'+activity.slug:'');
+  if(!places.has(key))places.set(key,{key,coordinateKey,activity,community:!mine,approximate,coordinates:[longitude,latitude],stories:[]});
   const place=places.get(key);
   if(!place.stories.some(story=>story.id===id)){
-   place.stories.push({id,title,location:'',href:(story_key&&draftsByKey.get(story_key)?.href) || (viewer_id
-    ? '/view/?id='+encodeURIComponent(viewer_id)
-    : 'https://regenerateskagit.org/experiments/map/')});
+   const readUrl='/?map&read='+encodeURIComponent(id);
+   const href=(story_key && draftsByKey.get(story_key)?.href) || readUrl;
+   place.stories.push({id,title,image:record.image_url || null,location:'',href});
   }
  }
  return [...places.values()];
@@ -62,7 +65,7 @@ export function draftStoryLocations(documents,ownerId){
    return [{
     point,
     publicationKey:mapKey('enter-'+workspace+'-'+commit.id),
-    entry:{id:'draft:'+workspace+':'+commit.id,title,location:locationLabel(location),href,storyDraft:true}
+    entry:{activity,id:'draft:'+workspace+':'+commit.id,title,image:markdownImages(commit.storyMarkdown??'')[0]?.url??null,location:locationLabel(location),href,storyDraft:true}
    }];
   });
  });

@@ -9,6 +9,7 @@
  import type {EnterPhoto} from '../enter/sample-tree';
  import {markdownImages,storyText} from '$lib/markdown.mjs';
  import type {MapLocation} from '$lib/enter-location.mjs';
+ import ReflectionPrompt from '$lib/ReflectionPrompt.svelte';
  import TagEditor from '$lib/TagEditor.svelte';
  import {normalizeTags} from '$lib/content.mjs';
  import AddressPreview from './AddressPreview.svelte';
@@ -16,6 +17,7 @@
  import {eventTree,publicStory} from './event.mjs';
  import {readWorkspaceTree,saveWorkspace} from '../enter/workspaces';
 
+ export let submitted:(place:boolean)=>Promise<void>;
  export let user:number;
  export let storyId='';
  export let item:typeof activities[number];
@@ -53,7 +55,17 @@
  let writing=false;
  let pending:Promise<void>|null=null;
  let timer:ReturnType<typeof setTimeout>;
- const steps=['Write','Location','Review'];
+ const place=item.slug==='spot';
+ const steps=place?['Place','Photo','Reflection','Location and details','Review']:['Write','Location','Review'];
+ const nameStep=0;
+ const photoStep=place?1:0;
+ const reflectionStep=place?2:0;
+ const locationStep=steps.length-2;
+ const reviewStep=steps.length-1;
+ const headings=place?[activity,'Add a photo','Your reflection','Location and details','Review your story']:
+  [activity,item.slug==='experience'?'Where did it happen?':'Place your spot','Review your story'];
+ $: canAdvance=(step!==nameStep || !!title.trim()) &&
+  (step!==reflectionStep || !!story.trim()) && (step!==locationStep || !!point);
  let step=0,editingRevision=false;
  let heading:HTMLHeadingElement;
  beforeNavigate(({cancel,willUnload,to,type})=>{
@@ -185,7 +197,7 @@
   } catch(cause){error=message(cause);return;}
   finally {busy=false;}
   // Release the navigation guard before leaving a successfully submitted story.
-  if(copy.status==='submitted')await goto('/',{replaceState:true});
+  if(copy.status==='submitted')await submitted(place);
  }
 </script>
 
@@ -209,7 +221,7 @@
  {/if}
  {#if copy?.status==='submitted'}<p>Once a reviewer approves your story, refresh the map to see it.</p>{/if}
  <div class="row wrap">
-  <button class="button primary" on:click={()=>goto(activityUrl(item,crypto.randomUUID()))}>{item.slug==='experience'?'Add Another Experience':'Add Another Spot'}</button>
+  <button class="button primary" on:click={()=>goto(activityUrl(item,crypto.randomUUID()))}>{place?'Share another place':item.slug==='experience'?'Add Another Experience':'Add Another Spot'}</button>
   <a class="button" href="/?map">View map</a>
  </div>
 {:else}
@@ -218,10 +230,10 @@
   <span role="status">{busy || writing?'Saving…':saved===snapshot && workspace?'Saved':''}</span>
  </div>
  <progress aria-label="Story progress" value={step+1} max={steps.length}></progress>
- <h1 bind:this={heading} tabindex="-1">{step===0 ? activity : step===1 ? (item.slug==='experience'?'Where did it happen?':'Place your spot') : 'Review your story'}</h1>
+ <h1 bind:this={heading} tabindex="-1">{headings[step]}</h1>
  {#if copy?.status==='changes_requested'}<p class="alert">{copy.review_notes || 'Please revise your story and submit again.'}</p>{/if}
  <fieldset disabled={busy} on:input={()=>{error='';}}>
-  {#if step===0}
+  {#if step===photoStep}
    <p>{item.prompt}</p>
    <input hidden type="file" accept={photoTypes.join(',')} bind:this={picker} on:change={addPhoto} />
    <button type="button" class="button" disabled={uploading} on:click={()=>picker.click()}>{uploading?'Uploading…':'Add Photo'}</button>
@@ -231,19 +243,42 @@
     <img class="spot-photo" src={photo.url} alt={photo.description} />
     <button type="button" class="text-button" on:click={()=>photos=photos.filter((_,index)=>index!==i)}>Remove from story</button>
    {/each}
+  {/if}
+  {#if place && step===nameStep}
+   <p>Think of a place in Skagit County that you love. Somewhere you enjoy spending time, feel connected to, or find yourself returning to.</p>
+   <p>It might be a stretch of river, a favorite trail, a farm, a beach, a neighborhood, or somewhere less expected.</p>
+   <ReflectionPrompt />
+   <p>Now bring to mind a place that matters to you.</p>
+  {/if}
+  {#if step===nameStep}
    <label>{item.field}<input bind:value={title} maxlength="150" placeholder={item.placeholder} required /></label>
-   <label>{item.storyLabel}<textarea rows="5" bind:value={story} required></textarea></label>
-  {:else if step===1}
-   <AddressPreview bind:point bind:address label={item.slug==='spot'?'Give the park address or nearby intersection.':'Give a public address or nearby intersection.'} />
-  {:else}
+  {/if}
+  {#if step===reflectionStep}
+   {#if place}
+    <div id="reflection-questions">
+     <p>What do you feel when you think about this place?</p>
+     <p>What is it about this place that draws you to it?</p>
+     <p>Are there particular details, memories, or experiences that make it special?</p>
+    </div>
+   {/if}
+   <label>{item.storyLabel}{place?' (required)':''}<textarea rows={place?7:5} aria-describedby={place?'reflection-questions':undefined} bind:value={story} required></textarea></label>
+  {/if}
+  {#if step===locationStep}
+   <AddressPreview bind:point bind:address label={place?'Give the park address or nearby intersection.':'Give a public address or nearby intersection.'} />
+  {/if}
+  {#if step===reviewStep}
    <article>
-    <div class="row between"><h2>{title}</h2><button class="button" on:click={()=>move(0)}>Edit story</button></div>
+    <div class="row between"><h2>{title}</h2><button class="button" on:click={()=>move(nameStep)}>{place?'Edit place':'Edit story'}</button></div>
     <p class="story">{story}</p>
+    {#if place}<button class="button" on:click={()=>move(reflectionStep)}>Edit reflection</button>{/if}
     {#each photos as photo}
      <img class="spot-photo" src={photo.url} alt={photo.description} />
     {/each}
-    <div class="row between"><span>Approximate area<br />{point?.latitude}, {point?.longitude}</span><button class="button" on:click={()=>move(1)}>Edit location</button></div>
+    {#if place}<button class="button" on:click={()=>move(photoStep)}>{photos.length?'Edit photos':'Add Photo'}</button>{/if}
+    <div class="row between"><span>Approximate area<br />{point?.latitude}, {point?.longitude}</span><button class="button" on:click={()=>move(locationStep)}>{place?'Edit details':'Edit location'}</button></div>
    </article>
+  {/if}
+  {#if step===(place?locationStep:reviewStep)}
    <section aria-labelledby="spot-data-heading">
     <h2 id="spot-data-heading">Add More Data <span class="fine">(optional)</span></h2>
     <TagEditor bind:tags disabled={busy} />
@@ -251,6 +286,9 @@
     <label class="anonymous"><input type="checkbox" bind:checked={anonymous} /> Anonymous</label>
     <p class="fine">Your name updates your profile. Anonymous hides your name on this story only. Site admins can still see your account.</p>
    </section>
+  {/if}
+  {#if step===reviewStep}
+   {#if place && tags.length}<p>{tags.map(tag=>'#'+tag).join(' ')}</p>{/if}
    <p>By {anonymous?'Anonymous':name.trim() || profileName}</p>
    <p>After approval, your byline, title, story{photos.length?", photos":""}{tags.length?", tags":""} and approximate area will be public. Leave out private details and sensitive locations.</p>
   {/if}
@@ -260,11 +298,11 @@
    {:else}
     <button class="button" on:click={()=>move(step-1)}>Back</button>
    {/if}
-   {#if step<2}
-    <button class="button primary" disabled={uploading || !title.trim() || !story.trim() || (step===1 && !point)}
-     on:click={()=>move(step+1)}>Next · {steps[step+1]} →</button>
+   {#if step<reviewStep}
+    <button class="button primary" disabled={uploading || !canAdvance}
+     on:click={()=>move(step+1)}>{place && step===photoStep && !photos.length?'Skip':'Next · '+steps[step+1]} →</button>
    {:else}
-    <button class="button primary" disabled={!point} on:click={()=>save(true)}>Add to map for review</button>
+    <button class="button primary" disabled={!point} on:click={()=>save(true)}>{place?'Share this place':'Add to map for review'}</button>
    {/if}
   </div>
  </fieldset>

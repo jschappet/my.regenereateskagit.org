@@ -24,6 +24,7 @@ export default defineConfig(async ({command,mode})=>{
     plugins:[sveltekit(),...(preview?[previewApi()]:[])],
     server:{port:5173,strictPort:true,proxy:!preview&&env.HERON_ORIGIN?{
       '/api':{target:env.HERON_ORIGIN,changeOrigin:true},
+      '/assets/images/uploads':{target:env.HERON_ORIGIN,changeOrigin:true},
       '/uploads':{target:env.HERON_ORIGIN,changeOrigin:true}
     }:undefined}
   };

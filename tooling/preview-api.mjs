@@ -1,5 +1,7 @@
 import {randomUUID} from 'node:crypto';import {readFileSync} from 'node:fs';
 import MarkdownIt from 'markdown-it';
+import {activities} from '../src/lib/storming-activities.mjs';
+import {markdownImages} from '../src/lib/markdown.mjs';
 import {explicitTags,normalizeTags} from '../src/lib/content.mjs';
 const markdown=new MarkdownIt();
 function previewTags(input){
@@ -214,9 +216,18 @@ export function previewApi(){
   }
   if(url.pathname==='/api/config/story-prompts/draft')return respond({draft:null,published:null});
   if(url.pathname==='/api/drafts/experiment-workspace')return respond({});
+  if(url.pathname==='/api/member/experiment-map' && url.searchParams.has('story')){
+   const d=docs.get(url.searchParams.get('story'));
+   if(!d || d.status!=='approved' || d.meta?.journey_version!==1 || !Number.isFinite(d.meta.latitude) || !Number.isFinite(d.meta.longitude))
+    return respond({message:'Story unavailable'},404);
+   const body=d.meta.story_markdown??d.body_md??'';
+   return respond({id:d.revision.document_id,title:d.title,author:d.author,body,images:markdownImages(body).map(image=>image.url)});
+  }
   if(url.pathname==='/api/member/experiment-map')return respond([...docs.values()]
    .filter(d=>d.status==='approved'&&d.meta?.journey_version===1)
    .map(d=>({id:d.revision.document_id,title:d.title,latitude:d.meta.latitude,longitude:d.meta.longitude,
+    story_type:activities.find(item=>d.meta.experiment_id?.endsWith('-'+item.id))?.slug,
+    image_url:markdownImages(d.meta.story_markdown??'')[0]?.url??null,
     location_precision:d.meta.location_precision,is_mine:d.submitted_by===previewUser,
     story_key:d.submitted_by===previewUser?d.meta.experiment_id:null})));
   const transition=url.pathname.match(/^\/api\/drafts\/(\d+)\/(submit|approve)$/);
