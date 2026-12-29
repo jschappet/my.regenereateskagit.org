@@ -94,6 +94,8 @@
   <h1>Choose your story</h1>
   {#if sharedActivity==='attention'}
    <p class="thanks" role="status">Thank you for sharing what needs attention in your community.</p>
+  {:else if sharedActivity==='experience'}
+   <p class="thanks" role="status">Thank you for sharing a moment from your day.</p>
   {:else if sharedActivity==='spot'}
    <p class="thanks" role="status">Thank you for sharing a place you care about.</p>
   {/if}

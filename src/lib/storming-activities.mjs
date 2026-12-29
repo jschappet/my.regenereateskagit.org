@@ -20,12 +20,12 @@ export const activities = [
  },
  {
   color:'#16628a', iconPath:'M3 4h18v13H10l-6 4v-4H3z M7 9h10M7 13h6',
-  slug:'experience', id:'storming-the-sound-experience', label:'My day in Skagit',
-  title:'What stood out to you today?',
+  slug:'experience', id:'storming-the-sound-experience', label:'Something that happened today',
+  title:'Something that happened today',
   description:'Share a moment, a new connection, or an idea you want to explore.',
-  field:'Story title', placeholder:'What stayed with you?',
-  storyLabel:'Who did you meet? What sparked your curiosity? Is there something you’d like to follow up on?',
-  prompt:'Tell us about a moment from your day. Add a photo if you have one.'
+  field:'What moment comes to mind?', placeholder:'What stayed with you?',
+  storyLabel:'Your response',
+  prompt:'Share a photo of the moment if you have one.'
  }
 ];
 
