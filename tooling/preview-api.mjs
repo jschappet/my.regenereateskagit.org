@@ -1,3 +1,4 @@
+import {photoLimit} from '../src/lib/photo-input.mjs';
 import {randomUUID} from 'node:crypto';import {readFileSync} from 'node:fs';
 import MarkdownIt from 'markdown-it';
 import {activities} from '../src/lib/storming-activities.mjs';
@@ -188,8 +189,8 @@ export function previewApi(){
   if(url.pathname==='/api/upload'){
    const form=await new Response(bytes,{headers:{'Content-Type':req.headers['content-type']}}).formData();
    const file=form.get('file');
-   if(!file||!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>5*1024*1024)
-    return respond({message:'Choose a JPG, PNG, or WebP up to 5 MB.'},400);
+   if(!file||!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>photoLimit)
+    return respond({message:'Choose a JPG, PNG, or WebP up to 25 MB.'},400);
    const id=randomUUID(),file_path=id+'.'+file.type.split('/')[1],path='/api/preview-photos/'+file_path;
    uploadedPhotos.set(path,{type:file.type,bytes:Buffer.from(await file.arrayBuffer())});
    const link=new URL(path,'http://'+req.headers.host).href;

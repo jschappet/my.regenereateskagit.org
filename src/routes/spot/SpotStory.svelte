@@ -4,7 +4,7 @@
  import {session,upsert,api,ApiError,loadDocument,message,saveDocument,stableDocumentId} from '$lib/workspace';
  import type {Draft} from '$lib/types';
  import {mapKey} from '$lib/raft-flow.mjs';
- import {photoTypes,uploadEnterPhoto} from '../enter/photo-upload';
+ import {photoHint,photoTypes,uploadEnterPhoto} from '../enter/photo-upload';
  import {photoMarkdown} from '../enter/story/story-template';
  import type {EnterPhoto} from '../enter/sample-tree';
  import {markdownImages,storyText} from '$lib/markdown.mjs';
@@ -243,7 +243,7 @@
    <p>{item.prompt}</p>
    <input hidden type="file" accept={photoTypes.join(',')} bind:this={picker} on:change={addPhoto} />
    <button type="button" class="button" disabled={uploading} on:click={()=>picker.click()}>{uploading?'Uploading…':'Add Photo'}</button>
-   <p class="fine">Optional · JPG, PNG or WebP up to 5 MB. Anyone with the photo link can view it.</p>
+   <p class="fine">Optional · {photoHint}. Anyone with the photo link can view it.</p>
    {#if photoError}<p class="alert" role="alert">{photoError}</p>{/if}
    {#each photos as photo,i}
     <img class="spot-photo" src={photo.url} alt={photo.description} />

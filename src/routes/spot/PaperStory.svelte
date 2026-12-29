@@ -4,13 +4,13 @@
  import {ApiError,loadDocument,message,stableDocumentId} from '$lib/workspace';
  import {sheetKey} from '$lib/paper-story.mjs';
  import type {Draft} from '$lib/types';
- import {photoTypes,uploadEnterPhoto} from '../enter/photo-upload';
+ import {photoHint,photoTypes,preparePhoto,uploadEnterPhoto} from '../enter/photo-upload';
  import {readWorkspaceTree,saveWorkspace,type WorkspaceTree} from '../enter/workspaces';
 
  export let sheet:string;
  export let user:number;
  let id='', error='', preview='', uploaded='', kind='Handwritten page', status='';
- let loading=true, ready=false, busy=false;
+ let loading=true, ready=false, busy=false, preparing=false;
  let draft:Draft|null=null;
  let file:File|undefined;
  let input:HTMLInputElement;
@@ -38,18 +38,21 @@
  onDestroy(()=>{if(preview) URL.revokeObjectURL(preview);});
  beforeNavigate(({cancel})=>{if(busy)cancel();});
 
- function choose(){
+ async function choose(){
   error=status=uploaded='';
   if(preview)URL.revokeObjectURL(preview);
   preview='';
-  file=input.files?.[0];
-  if (!file) return;
-  if (!photoTypes.includes(file.type) || file.size>5*1024*1024) {
-   error='Choose a JPG, PNG or WebP up to 5 MB.';
-   file=undefined;
-   return;
-  }
-  preview=URL.createObjectURL(file);
+  file=undefined;
+  const selected=input.files?.[0];
+  if (!selected) return;
+  preparing=true;
+  try {
+   file=await preparePhoto(selected);
+   preview=URL.createObjectURL(file);
+  } catch(cause) {
+   input.value='';
+   error=message(cause);
+  } finally {preparing=false;}
  }
  async function save(){
   if (!ready || !file || busy) return;
@@ -79,14 +82,15 @@
 {:else}
  <p>Match the code above to your paper. Upload the whole page or a photo that goes with your story.</p>
  <form on:submit|preventDefault={save}>
-  <fieldset disabled={busy}>
+  <fieldset disabled={busy || preparing}>
    <label>What are you adding?
     <select bind:value={kind}><option>Handwritten page</option><option>Related photo</option></select>
    </label>
    <label>Choose a photo
     <input type="file" bind:this={input} accept={photoTypes.join(',')} on:change={choose}/>
    </label>
-   <small>JPG, PNG or WebP up to 5 MB</small>
+   <small>{photoHint}</small>
+   {#if preparing}<p role="status">Preparing photo…</p>{/if}
    {#if preview}<img src={preview} alt="Selected for upload" />{/if}
    <p>Only upload with the writer’s permission. Leave out private details. Anyone with the image link can view it. Uploading won’t publish it on the map.</p>
    <button class="button primary" disabled={!file || busy}>{busy?'Linking photo…':'Link photo to '+sheet}</button>
