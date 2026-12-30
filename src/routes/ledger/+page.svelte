@@ -3,7 +3,7 @@
  import {api,documents,graph,message} from '$lib/workspace';
  import {documentUrl} from '$lib/document-links.mjs';
  import LedgerGraph from '$lib/LedgerGraph.svelte';
- import {experimentConnections,relationLabel} from '$lib/ledger-graph.mjs';
+ import {experimentConnections,relationLabel,ledgerWorkId,withEventStories} from '$lib/ledger-graph.mjs';
  import type {Draft,Graph} from '$lib/types';
  import {readWorkspaceTree,workspaceType,workspaceUrl,workSetName,workSetUrl} from '../enter/workspaces';
 
@@ -12,8 +12,8 @@
  $: focusedNode=connections.nodes.find(node=>node.id===focus);
  $: nodesById=new Map(connections.nodes.map(node=>[node.id,node]));
 
- function withWorkspaces(source:Graph,docs:Draft[]){
-  const nodes: (Graph['nodes'][number] & {href?:string})[]=[...source.nodes];
+ function withWorkspaces(source:Graph,docs:Draft[]):Graph{
+  const nodes: (Graph['nodes'][number] & {href?:string;eventId?:string})[]=[...source.nodes];
   const edges=[...source.edges];
   const known=new Set(nodes.map(node=>node.id));
 
@@ -29,12 +29,12 @@
     const entries=new Map(tree.entries.map(entry=>[entry.id,entry]));
     for(const commit of tree.commits??[]){
      if(!commit?.id)continue;
-     const workSetId='work-set:'+id+':'+commit.id;
+     const workSetId=ledgerWorkId(id,commit.id);
      if(known.has(workSetId))continue;
      known.add(workSetId);
      nodes.push({
       id:workSetId,revision_id,title:workSetName(commit,entries.get(commit.startingEnterId)?.interest),
-      node_type:'work_set',href:workSetUrl(id,commit.id),
+      node_type:'work_set',eventId:commit.eventId,href:workSetUrl(id,commit.id),
      });
      edges.push({id:workSetId,from:workSetId,to:id,relation:'part_of'});
     }
@@ -43,7 +43,7 @@
    }
   }
 
-  return {...source,nodes,edges};
+  return withEventStories({...source,nodes,edges},docs);
  }
 
  async function load(){
@@ -69,7 +69,7 @@
 <svelte:head><title>Ledger · Regenerate Skagit</title></svelte:head>
 <div class="page-heading">
  <h1>Ledger</h1>
- <p>Explore connections between experiments, ideas, Idea Trees, and Work Sets.</p>
+ <p>Trace stories to their Work Sets and Events, or explore experiments and Idea Trees.</p>
 </div>
 
 {#if error}
@@ -82,6 +82,20 @@
   <label>Start from
    <select bind:value={focus}>
     <option value="">All connections</option>
+    {#if connections.events.length}
+     <optgroup label="Events">
+      {#each connections.events as event (event.id)}
+       <option value={event.id}>{event.title}</option>
+      {/each}
+     </optgroup>
+    {/if}
+    {#if connections.stories.length}
+     <optgroup label="Event stories">
+      {#each connections.stories as story (story.id)}
+       <option value={story.id}>{story.title}</option>
+      {/each}
+     </optgroup>
+    {/if}
     {#if connections.experiments.length}
      <optgroup label="Experiments">
       {#each connections.experiments as experiment (experiment.id)}
@@ -117,7 +131,7 @@
  <div class="panel ledger-stage">
   {#key graphVersion}<LedgerGraph nodes={connections.nodes} links={connections.links}/>{/key}
  </div>
- <p class="fine">Green circles are experiments, turquoise circles are Idea Trees, and red circles are Work Sets.{#if $graph.feedback_counts} The number inside a circle is the feedback received for that experiment.{/if} Drag circles to move them, or scroll to zoom.</p>
+ <p class="fine">Purple circles are Events, red circles are Work Sets, and gold circles are stories. Green circles are experiments and turquoise circles are Idea Trees.{#if $graph.feedback_counts} The number inside a circle is the feedback received for that experiment.{/if} Drag circles to move them, or scroll to zoom.</p>
  <details class="ledger-tables" open>
   <summary>Connections</summary>
   {#if focusedNode && nodeUrl(focusedNode,$documents)}<p><a class="text-link" href={nodeUrl(focusedNode,$documents)}>Open {focusedNode.title}</a></p>{/if}

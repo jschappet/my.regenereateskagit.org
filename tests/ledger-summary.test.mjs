@@ -101,3 +101,52 @@ test('Idea Trees and Work Sets appear in the graph and can be focused independen
  assert.deepEqual(experimentConnections(source,workSet.id).nodes,[tree,workSet]);
  assert.deepEqual(experimentConnections(source,isolated.id).nodes,[isolated]);
 });
+
+import {withEventStories,ledgerWorkId} from '../src/lib/ledger-graph.mjs';
+import {activities,eventId} from '../src/lib/storming-activities.mjs';
+
+function submission(workspace,document,recorded=true){
+ const work=activities[0].id;
+ return {doc_type:'experiment',title:'River',status:'submitted',submitted_by:7,
+  revision:{document_id:document,revision_id:'revision-'+document},
+  meta:{experiment_id:'raft-story-enter-'+workspace+'-'+work,
+   ...(recorded?{event_id:eventId,source_workspace_id:workspace,work_set_id:work}:{})}};
+}
+
+test('a standalone event publication shows its full path from all three focus points',()=>{
+ const doc=submission('first','river');
+ const source={nodes:[{id:'river',title:'River',node_type:'experiment',revision_id:'r'}],
+  edges:[],references:[],feedback_counts:{river:3}};
+ const linked=withEventStories(source,[doc]);
+ const work=ledgerWorkId('first',activities[0].id);
+ for(const focus of ['','event:'+eventId,work,'river']){
+  const view=experimentConnections(linked,focus);
+  assert.deepEqual(view.links.map(l=>[l.source,l.target]),[['event:'+eventId,work],[work,'river']]);
+  assert.equal(view.stories[0].feedbackCount,3);
+  assert.equal(view.events.length,1);
+  assert.equal(view.nodes.length,3);
+ }
+ assert.equal(source.nodes.length,1);
+ assert.equal(source.edges.length,0);
+});
+
+test('legacy and repeat submissions reuse their own Work Sets and share one Event',()=>{
+ const docs=[submission('first','one',false),submission('repeat','two')];
+ const works=['first','repeat'].map(id=>({id:ledgerWorkId(id,activities[0].id),
+  node_type:'work_set',revision_id:'r',title:'A place you love'}));
+ const source={nodes:[...works,...docs.map(d=>({id:d.revision.document_id,node_type:'experiment',revision_id:'r'}))],
+  edges:[],references:[]};
+ const linked=withEventStories(source,docs);
+ const all=experimentConnections(linked,'event:'+eventId);
+ assert.equal(all.nodes.length,5);
+ assert.equal(all.links.length,4);
+ assert.equal(all.events.length,1);
+ assert.equal(all.workSets.length,2);
+ assert.deepEqual(experimentConnections(linked,'one').links.at(-1),
+  {source:works[0].id,target:'one',relation:'produced_story_inferred'});
+ assert.deepEqual(experimentConnections(linked,'two').nodes.map(n=>n.id).sort(),
+  [works[1].id,'two','event:'+eventId].sort());
+ const wrongOwner={doc_type:'enter_workspace',submitted_by:9,revision:{document_id:'first'}};
+ docs[1].meta.work_set_id='wrong';
+ assert.equal(withEventStories(source,[...docs,wrongOwner]).edges.length,0);
+});

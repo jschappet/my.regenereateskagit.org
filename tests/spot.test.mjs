@@ -127,7 +127,7 @@ test('event report distinguishes recorded, inferred and conflicting links withou
   const workspace='52c12800-8162-4d00-a814-bb5c6211270'+i;
   const [commit]=eventTree('River','Birds',null,'2026-12-30',item).commits;
   assert.equal(commit.eventId,eventId);
-  return {doc_type:'experiment',title:'River',submitted_by:i+1,author:'Anonymous',
+  return {doc_type:'experiment',title:'River',submitted_by:i+1,submitter_username:'member'+i,author:'Anonymous',body_md:'Story '+i,
    revision:{document_id:'story-'+i},status:['submitted','approved','rejected'][i],
    meta:{experiment_id:'raft-story-enter-'+workspace+'-'+item.id,
     event_id:eventId,source_workspace_id:workspace,work_set_id:item.id}};
@@ -137,6 +137,12 @@ test('event report distinguishes recorded, inferred and conflicting links withou
  const rows=eventReport([...docs,{...docs[0],status:'draft'},{...docs[0],meta:{experiment_id:'ordinary'}}]);
  assert.deepEqual(rows.map(row=>row.source),['Recorded','Inferred','Check links']);
  assert.deepEqual(rows.map(row=>row.user),[1,2,3]);
+ assert.deepEqual(rows.map(row=>row.username),['member0','member1','member2']);
+ assert.equal(rows[0].author,'Anonymous');
+ assert.equal(rows[1].markdown,'Story 1');
+ const [named]=eventReport([{...docs[0],author:'Jamie',meta:{...docs[0].meta,story_markdown:'Full story'}}]);
+ assert.equal(named.author,'Jamie');
+ assert.equal(named.markdown,'Full story');
  assert.deepEqual(rows.map(row=>row.work),activities.map(item=>item.id));
  assert.ok(rows.every(row=>!row.duplicate));
  assert.ok(eventReport([docs[0],{...docs[0],revision:{document_id:'other'}}]).every(row=>row.duplicate));
