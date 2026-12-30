@@ -49,3 +49,15 @@ Deploy the rebuilt Heron service first and verify its embedded `2026-12-25-00000
 In **Administration → Uploads**, search for the printed sheet ID to see uploads from all volunteers on this site. You can also search by username, original filename, upload ID or document ID. A file appears as soon as the upload succeeds. Its first matching draft save by the uploader supplies the document and, for paper stories, sheet ID. An interrupted save can leave a file with no linked draft. Reviewing a file does not publish a story or restrict access to the image.
 
 Check the preview and file details before choosing **Remove permanently**. Heron deletes the file and removes its photo entry from the current linked paper draft. Other references, including published pages and older revisions, may still contain the broken link. The **Removed** filter shows the audit record, including who removed the file and when. The old bulk cleanup route has been retired.
+
+## Tracing submissions
+
+Deploy Heron first, then the member app. No database migration is needed. In **Manage Content**, open **Event story report** and use **Refresh** to reload the report and review queue. Administrators and reviewers can see the account ID behind an anonymous byline. Keep this screen off the projector.
+
+The report shows current submissions, including those approved, deployed, returned for changes or rejected. Each row includes the publication document ID under the title. Heron uses the authenticated owner in `submitted_by` and records `event_id`, `work_set_id`, `source_workspace_id` and `source_workspace_revision_id` in publication metadata. The revision identifies the private workspace snapshot at submission. Reviewers do not need access to that snapshot.
+
+- **Recorded** means the stored Event, Work Set and workspace agree with the publication key.
+- **Inferred** means the association comes from the older publication key alone. It cannot establish the historical event occurrence independently.
+- **Check links** indicates incomplete or inconsistent metadata. **Duplicate** indicates multiple submitted documents for the same publication key. Compare document IDs and revision histories before resolving these records. The report never merges or removes them.
+
+The three current Work Set IDs are reserved for `storming-the-sound-01`. For another occurrence, register distinct Work Set IDs and a new Event ID in Heron and the member app. Preserve the existing mapping for historical reports.

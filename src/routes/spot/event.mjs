@@ -3,7 +3,7 @@
 import {mapLocation} from '../../lib/enter-location.mjs';
 import {answerSource} from '../../lib/story-title.mjs';
 
-import {activities} from '../../lib/storming-activities.mjs';
+import {activities,eventId} from '../../lib/storming-activities.mjs';
 export const shortLink = 'https://my.regenerateskagit.org/';
 
 /** @returns {import('../enter/workspaces').WorkspaceTree & {commits: import('../enter/workspaces').WorkCommit[]}} */
@@ -14,7 +14,7 @@ export function eventTree(title, story, point, now, item = activities[0], tags =
   version:1, workSetStatuses:true, trashedIds:[],
   entries:[{id:1,parentId:null,interest:activity,status:'Completed',tags:[],notes:'',location:''}],
   commits:[{
-   id:workId,startingEnterId:1,name:activity,status:'Completed',savedAt:now,
+   id:workId,eventId,startingEnterId:1,name:activity,status:'Completed',savedAt:now,
    timing:{startDate:'',endDate:'',estimatedMinutes:null},
    results:[{entryId:1,status:'done',notes:'',actualMinutes:null,completedOn:now.slice(0,10),beforePhoto:'',afterPhoto:''}],
    storyTitle:name, storyMarkdown:answerSource(-1,story,images), storyGuide:null,

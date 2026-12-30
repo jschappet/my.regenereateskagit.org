@@ -1,4 +1,4 @@
-import {mapLocation} from '../../lib/enter-location.mjs';
+import {mapLocation} from '../enter-location.mjs';
 
 const bounds=[-122.8,48.29,-120.65,48.67];
 const suffixes={st:'street',ave:'avenue',rd:'road',dr:'drive',ln:'lane',blvd:'boulevard',hwy:'highway',ct:'court',pl:'place',pkwy:'parkway',n:'north',s:'south',e:'east',w:'west'};

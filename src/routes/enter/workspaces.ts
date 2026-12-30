@@ -25,6 +25,7 @@ export type CommitResult = {
 };
 
 export type WorkCommit = {
+ eventId?: string;
  status?: 'In Progress' | 'Completed';
  id: string;
  startingEnterId: number;

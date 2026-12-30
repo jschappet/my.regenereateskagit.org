@@ -1,4 +1,5 @@
 // Keep the original spot key and commit ID so existing stories still open.
+export const eventId = 'storming-the-sound-01';
 export const activities = [
  {
   color:'#286341', iconPath:'M12 21S2 14 2 8a5 5 0 0 1 10-1A5 5 0 0 1 22 8c0 6-10 13-10 13Z',
@@ -49,8 +50,14 @@ const submittedStatuses=new Set(['submitted','approved','deployed','changes_requ
 export function activityHistory(documents,user){
  if(user==null)return [];
  const own=documents.filter(doc=>doc.submitted_by===user && doc.status!=='deleted');
- const copies=new Map(own.filter(doc=>doc.doc_type==='experiment')
-  .map(doc=>[doc.meta?.experiment_id,doc]));
+ // Older duplicate copies must never hide a submission behind a draft.
+ const copies=new Map();
+ for(const doc of own){
+  if(doc.doc_type!=='experiment')continue;
+  const key=doc.meta?.experiment_id, prior=copies.get(key);
+  const rank = d => [Number(submittedStatuses.has(d.status)), d.revision?.saved_at ?? '', d.status, d.revision?.document_id ?? ''].join('|');
+  if(!prior || rank(doc)>rank(prior))copies.set(key,doc);
+ }
  return own.flatMap(doc=>{
   if(doc.doc_type!=='enter_workspace' || !doc.details)return [];
   let tree;
@@ -66,4 +73,26 @@ export function activityHistory(documents,user){
     title:commit.storyTitle?.trim() || item.label,status:submitted?copy.status:'draft'}];
   });
  });
+}
+
+// Older publications only have the compound key. Never present inferred
+// attribution as a server-recorded link.
+export function eventReport(documents) {
+ const counts=new Map();
+ const rows=[];
+ for(const doc of documents){
+  if(doc.doc_type!=='experiment' || !submittedStatuses.has(doc.status))continue;
+  const meta=doc.meta??{}, key=meta.experiment_id;
+  if(typeof key!=='string' || !key.startsWith('raft-story-enter-'))continue;
+  const item=activities.find(a=>key.endsWith('-'+a.id));
+  if(!item)continue;
+  const workspace=key.slice('raft-story-enter-'.length,-item.id.length-1);
+  const recorded=meta.event_id===eventId && meta.work_set_id===item.id && meta.source_workspace_id===workspace;
+  const legacy=!meta.event_id && !meta.work_set_id && !meta.source_workspace_id;
+  counts.set(key,(counts.get(key)??0)+1);
+  rows.push({key,event:meta.event_id??eventId,work:item.id,workspace,user:doc.submitted_by,
+   title:doc.title,document:doc.revision?.document_id,status:doc.status,date:doc.submitted_at?.slice(0,10)??'—',
+   source:recorded?'Recorded':legacy?'Inferred':'Check links'});
+ }
+ return rows.map(row=>({...row,duplicate:counts.get(row.key)>1}));
 }

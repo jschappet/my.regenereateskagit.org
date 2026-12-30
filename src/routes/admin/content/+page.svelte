@@ -1,4 +1,6 @@
 <script lang="ts">
+ import {eventReport} from '$lib/storming-activities.mjs';
+ let report: ReturnType<typeof eventReport> = [];
  import StoryPromptsEditor from './StoryPromptsEditor.svelte';
  import {onMount, tick} from 'svelte';
  import {api, message, notify, session} from '$lib/workspace';
@@ -35,8 +37,9 @@
   loading = true;
   error = '';
   try {
-   const result = await api.call<{drafts: Draft[]}>('content_list', {docType: 'experiment', status: 'submitted', mine: false});
+   const result = await api.call<{drafts: Draft[]}>('content_list', {docType: 'experiment', mine: false});
    if (!result) throw new Error('Heron did not return the review queue.');
+   report = eventReport(result.drafts);
    drafts = result.drafts.filter(draft => draft.status === 'submitted' && draft.meta?.journey_version);
   } catch (cause) {
    error = message(cause);
@@ -162,6 +165,22 @@
  <p class="panel">This page requires administrator or reviewer access for this site.</p>
 {:else}
  <StoryPromptsEditor />
+ <details class="panel report">
+  <summary>Event story report ({report.length})</summary>
+  <p>Account IDs identify submitters even when their public byline is anonymous. Keep this report private.</p>
+  <table>
+   <thead><tr><th>Event</th><th>Work Set</th><th>Submitter</th><th>Story</th><th>Status</th><th>Submitted</th><th>Workspace</th><th>Source</th></tr></thead>
+   <tbody>
+    {#each report as row}
+     <tr><td>{row.event}</td><td>{row.work}</td><td>#{row.user}</td>
+      <td>{row.title}<br/><small>{row.document}</small></td><td>{row.status}</td>
+      <td>{row.date}</td><td>{row.workspace}</td><td>{row.source}{row.duplicate ? ' · Duplicate' : ''}</td></tr>
+    {:else}
+     <tr><td colspan="8">No event submissions found.</td></tr>
+    {/each}
+   </tbody>
+  </table>
+ </details>
  {#if error}<p role="alert" class="alert">{error}</p>{/if}
  <div class="review-layout">
   <section class="panel queue" aria-labelledby="queue-heading">
@@ -274,6 +293,10 @@
 {/if}
 
 <style>
+ .report{overflow-x:auto;margin-block:1rem}
+ .report summary{cursor:pointer;font-weight:700}
+ .report :is(td,th){padding:.6rem;text-align:left;vertical-align:top;border-bottom:1px solid #ccc}
+ .report small{overflow-wrap:anywhere}
  .review-layout { display: grid; grid-template-columns: minmax(14rem, 1fr) minmax(0, 2fr); gap: 1rem; align-items: start; }
  .queue h2, .story h2 { margin-bottom: 0; overflow-wrap: anywhere; }
  .queue-story { display: grid; gap: .25rem; width: 100%; text-align: left; padding: .75rem; margin-top: .5rem; border: 1px solid var(--line); border-radius: 7px; background: transparent; color: inherit; overflow-wrap: anywhere; }

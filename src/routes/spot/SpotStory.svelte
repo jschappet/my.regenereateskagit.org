@@ -13,7 +13,7 @@
  import ReflectionPrompt from '$lib/ReflectionPrompt.svelte';
  import TagEditor from '$lib/TagEditor.svelte';
  import {normalizeTags} from '$lib/content.mjs';
- import AddressPreview from './AddressPreview.svelte';
+ import AddressPreview from '$lib/location/AddressPreview.svelte';
  import {activities,activityUrl,workspaceKey} from '$lib/storming-activities.mjs';
  import {eventTree,publicStory} from './event.mjs';
  import {readWorkspaceTree,saveWorkspace} from '../enter/workspaces';
@@ -305,7 +305,7 @@
    <label>{item.storyLabel} (required)<textarea rows={7} aria-describedby="reflection-questions" bind:value={story} required></textarea></label>
   {/if}
   {#if step===locationStep}
-   <AddressPreview bind:point bind:address label={place?'Give the park address or nearby intersection.':'Give a public address or nearby intersection.'} />
+   <AddressPreview bind:point bind:address />
   {/if}
   {#if step===reviewStep}
    <article>
