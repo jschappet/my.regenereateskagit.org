@@ -23,15 +23,23 @@ export function draftStoryPlaces(stories){
  return [...places.values()];
 }
 
-export function communityMapPlaces(records, ownStories=[]){
+// Match before grouping pins so counts, previews and links use the same stories.
+export function mapEventStories(records, event){
+ if(!event)return records;
+ return records.filter(record=>record.event_id!=null
+  ? record.event_id===event.id
+  : event.legacyStoryTypes?.includes(record.story_type)===true);
+}
+
+export function communityMapPlaces(records, ownStories=[], event=null){
  const draftsByKey=new Map(ownStories.map(story=>[story.publicationKey,story.entry]));
  const places=new Map();
- for(const record of records.filter(validPoint)){
+ for(const record of mapEventStories(records,event).filter(validPoint)){
   const {id,title,latitude,longitude,location_precision,is_mine,story_key}=record;
   const mine=is_mine===true;
   const coordinateKey=longitude+','+latitude;
   const approximate=location_precision==='area';
-  const activity=activities.find(item=>item.slug===record.story_type) ?? draftsByKey.get(story_key)?.activity;
+  const activity=(event ? event.activities??[] : activities).find(item=>item.slug===record.story_type) ?? draftsByKey.get(story_key)?.activity;
   const key=(mine?'mine:':'community:')+coordinateKey+(approximate?':area':'')+(activity?':'+activity.slug:'');
   if(!places.has(key))places.set(key,{key,coordinateKey,activity,community:!mine,approximate,coordinates:[longitude,latitude],stories:[]});
   const place=places.get(key);

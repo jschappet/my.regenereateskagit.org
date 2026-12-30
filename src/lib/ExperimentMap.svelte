@@ -7,6 +7,9 @@
  import {communityMapPlaces,draftStoryLocations,draftStoryPlaces,validPoint} from './experiment-map.mjs';
 
  export let presentation = false;
+ /** @type {{id:string,title:string,activities?:Array<{slug:string,label:string,color:string,iconPath:string}>,legacyStoryTypes?:string[]}|null} */
+ export let mapEvent = null;
+ $: legendActivities=mapEvent ? mapEvent.activities??[] : activities;
  const maxZoom=16;
  let container, map, bounds, error='', selected='', width=0, height=0;
  let ready=false, view=0, minZoom=0, zoomLevel=0;
@@ -34,7 +37,7 @@
  $: drafts=stories.filter(story=>!reviewedKeys.has(story.publicationKey));
  $: unpinnedStories=drafts.filter(story=>!validPoint(story.point));
  $: ownPlaces=draftStoryPlaces(drafts);
- $: places=[...ownPlaces,...communityMapPlaces(presentation ? community.map(record=>({...record,is_mine:false})) : community,stories)];
+ $: places=[...ownPlaces,...communityMapPlaces(presentation ? community.map(record=>({...record,is_mine:false})) : community,stories,mapEvent)];
  $: current=places.find(place=>place.key===selected);
  $: pins=projectPlaces(ready?map:null,places,width,height,view);
 
@@ -191,13 +194,13 @@
 
  <div class="map-legend" aria-label="Map legend">
   <span><i class="basin-swatch" aria-hidden="true"></i> Skagit watershed</span>
-  {#each activities as item}
+  {#each legendActivities as item}
    <span><b class="typed" style:--pin-color={item.color}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={item.iconPath}/></svg></b>{item.label}</span>
   {/each}
   {#if !presentation && places.some(place=>!place.activity && !place.community && !place.stories[0].storyDraft)}<span><b aria-hidden="true">◆</b> Mine</span>{/if}
   {#if stories.some(story=>!story.entry.activity)}<span><b class="story-pin" aria-hidden="true">✦</b> Your story drafts</span>{/if}
   {#if places.some(place=>place.community && !place.activity)}
-   <span><b class="community" aria-hidden="true">○</b> {presentation ? "Other published stories" : "Others"}</span>
+   <span><b class="community" aria-hidden="true">○</b> {mapEvent ? mapEvent.title : "Others"}</span>
   {/if}
   {#if places.some(place=>place.approximate)}<span>Shaded areas and story pins show approximate locations</span>{/if}
  </div>
@@ -213,7 +216,7 @@
    {/each}
   </ul>
  {:else if !places.length&&!unpinnedStories.length}
-  <p class="fine">{presentation ? 'Approved stories will appear here.' : 'Add a location to a story to see it here.'}</p>
+  <p class="fine">{presentation ? 'Approved '+(mapEvent?.title ?? 'event')+' stories will appear here.' : 'Add a location to a story to see it here.'}</p>
  {/if}
  {#if unpinnedStories.length}
   <div class="map-unmapped">
