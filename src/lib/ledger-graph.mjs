@@ -1,6 +1,52 @@
 import * as d3 from 'd3';
+import {activities,eventId,eventReport,activityUrl} from './storming-activities.mjs';
+
+export const ledgerWorkId=(workspace,work)=>'work-set:'+workspace+':'+work;
+
+// Reuse the report's attribution rules and the ledger's workspace-scoped IDs.
+// Each repeat has its own Work Set, even when the prompt and title are identical.
+export function withEventStories(graph,documents){
+ const nodes=new Map(graph.nodes.map(node=>[node.id,node]));
+ const edges=[...graph.edges];
+ const workIds=new Set();
+ const event='event:'+eventId;
+ const sources=new Map(documents.filter(d=>d.doc_type==='enter_workspace')
+  .map(d=>[d.revision.document_id,d]));
+ function connectWork(id){
+  if(workIds.has(id))return;
+  workIds.add(id);
+  if(!nodes.has(event))nodes.set(event,{id:event,node_type:'event',title:'Storming the Sound',revision_id:eventId});
+  edges.push({id:event+':'+id,from:event,to:id,relation:'includes_work_set'});
+ }
+ for(const node of graph.nodes){
+  if(node.node_type==='work_set' && node.eventId===eventId)connectWork(node.id);
+ }
+ for(const row of eventReport(documents)){
+  if(row.source==='Check links' || !row.workspace || !row.document)continue;
+  const story=nodes.get(row.document);
+  if(!story?.revision_id || story.node_type!=='experiment')continue;
+  const source=sources.get(row.workspace);
+  if(source && source.submitted_by!==row.user)continue;
+  const item=activities.find(activity=>activity.id===row.work);
+  const id=ledgerWorkId(row.workspace,row.work);
+  const work=nodes.get(id);
+  if(work?.eventId && work.eventId!==row.event)continue;
+  if(!work){
+   // Recorded submissions survive a missing private workspace. Legacy keys
+   // alone cannot confirm a missing Work Set.
+   if(row.source!=='Recorded')continue;
+   nodes.set(id,{id,node_type:'work_set',title:item.title,revision_id:story.revision_id});
+  }
+  connectWork(id);
+  nodes.set(story.id,{...story,eventStory:true,...(work?{href:activityUrl(item,row.workspace)}:{})});
+  edges.push({id:id+':'+story.id,from:id,to:story.id,
+   relation:row.source==='Recorded'?'produced_story':'produced_story_inferred'});
+ }
+ return {...graph,nodes:[...nodes.values()],edges};
+}
 
 export function relationLabel(relation){
+ if(relation==='produced_story_inferred')return 'produced story (inferred)';
  return relation.replace(/_/g,' ');
 }
 
@@ -12,11 +58,13 @@ export function experimentConnections(graph,focus=''){
    : node,
  ]));
  const experiments=[...nodes.values()].filter(node=>node.node_type==='experiment');
+ const events=[...nodes.values()].filter(node=>node.node_type==='event');
+ const stories=experiments.filter(node=>node.eventStory);
  const ideas=[...nodes.values()].filter(node=>node.node_type==='idea');
  const ideaTrees=[...nodes.values()].filter(node=>node.node_type==='enter_workspace');
  const workSets=[...nodes.values()].filter(node=>node.node_type==='work_set');
  const experimentIds=new Set(experiments.map(node=>node.id));
- const startingIds=new Set([...experiments,...ideas,...ideaTrees,...workSets].map(node=>node.id));
+ const startingIds=new Set([...events,...experiments,...ideas,...ideaTrees,...workSets].map(node=>node.id));
  const links=graph.edges.map(edge=>({source:edge.from,target:edge.to,relation:edge.relation}));
  for(const {source,relation,target} of graph.references){
   if(!experimentIds.has(source)||!target.document_id||!target.invitation_id)continue;
@@ -29,6 +77,19 @@ export function experimentConnections(graph,focus=''){
   links.push({source,target:target.document_id,relation});
  }
  const cascadeLinks=new Set();
+ // Keep both hops visible from either end without pulling in sibling stories.
+ const focused=nodes.get(focus);
+ if(focused?.eventStory || focused?.node_type==='event'){
+  const fromEvent=focused.node_type==='event';
+  const workIds=new Set(links.filter(link=>fromEvent
+   ? link.source===focus && link.relation==='includes_work_set'
+   : link.target===focus && link.relation.startsWith('produced_story'))
+   .map(link=>fromEvent?link.target:link.source));
+  for(const link of links){
+   if(fromEvent ? workIds.has(link.source) && link.relation.startsWith('produced_story')
+    : workIds.has(link.target) && link.relation==='includes_work_set')cascadeLinks.add(link);
+  }
+ }
  if(nodes.get(focus)?.node_type==='idea'){
   const descendants=new Map();
   for(const link of links){
@@ -66,7 +127,7 @@ export function experimentConnections(graph,focus=''){
   ids.add(link.source);
   ids.add(link.target);
  }
- return {experiments,ideas,ideaTrees,workSets,nodes:[...nodes.values()].filter(node=>ids.has(node.id)),links:visibleLinks};
+ return {events,stories,experiments:experiments.filter(node=>!node.eventStory),ideas,ideaTrees,workSets,nodes:[...nodes.values()].filter(node=>ids.has(node.id)),links:visibleLinks};
 }
 
 export function feedbackLabel(count){
@@ -88,9 +149,9 @@ export function renderConnections(element,sourceNodes,sourceLinks){
  link.append('title').text(d=>`${titles.get(d.source)} → ${titles.get(d.target)}: ${relationLabel(d.relation)}`);
  const simulation=d3.forceSimulation(nodes).force('link',d3.forceLink(links).id(d=>d.id).distance(170)).force('charge',d3.forceManyBody().strength(-650)).force('center',d3.forceCenter(width/2,height/2)).force('collision',d3.forceCollide(65));
  const node=group.append('g').selectAll('g').data(nodes).join('g').call(d3.drag().on('start',(event,d)=>{if(!event.active)simulation.alphaTarget(0.3).restart();d.fx=d.x;d.fy=d.y;}).on('drag',(event,d)=>{d.fx=event.x;d.fy=event.y;}).on('end',(event,d)=>{if(!event.active)simulation.alphaTarget(0);d.fx=null;d.fy=null;}));
- node.append('circle').attr('r',d=>d.node_type==='experiment'?17:11)
-  .attr('fill',d=>({
-   experiment:'#dce6cf',enter_workspace:'#0d83ae',work_set:'#dd5a54'
+ node.append('circle').attr('r',d=>d.node_type==='event'?21:d.node_type==='experiment'?17:11)
+  .attr('fill',d=>d.eventStory?'#f4ce78':({
+   event:'#8863bd',experiment:'#dce6cf',enter_workspace:'#0d83ae',work_set:'#dd5a54'
   }[d.node_type]??'#eaddbb')).attr('stroke','#8b9d7c');
  node.append('text').attr('text-anchor','middle').attr('dy',34).attr('fill','#53644c').attr('font-size',15)
   .text(d=>d.title.length>30?d.title.slice(0,29)+'…':d.title);

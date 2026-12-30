@@ -90,8 +90,10 @@ export function eventReport(documents) {
   const recorded=meta.event_id===eventId && meta.work_set_id===item.id && meta.source_workspace_id===workspace;
   const legacy=!meta.event_id && !meta.work_set_id && !meta.source_workspace_id;
   counts.set(key,(counts.get(key)??0)+1);
-  rows.push({key,event:meta.event_id??eventId,work:item.id,workspace,user:doc.submitted_by,
-   title:doc.title,document:doc.revision?.document_id,status:doc.status,date:doc.submitted_at?.slice(0,10)??'—',
+  rows.push({key,document:doc.revision?.document_id,event:meta.event_id??eventId,work:item.id,workspace,user:doc.submitted_by,
+   username:doc.submitter_username?.trim() || 'Username unavailable',
+   author:doc.author?.trim() || 'No byline',markdown:meta.story_markdown || doc.body_md || '',
+   title:doc.title,status:doc.status,date:doc.submitted_at?.slice(0,10)??'—',
    source:recorded?'Recorded':legacy?'Inferred':'Check links'});
  }
  return rows.map(row=>({...row,duplicate:counts.get(row.key)>1}));
