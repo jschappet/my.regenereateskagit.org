@@ -1,5 +1,7 @@
 <script lang="ts">
  import { goto } from '$app/navigation';
+ import {tick} from 'svelte';
+ import HaradaChart from '../HaradaChart.svelte';
  import { washingtonDate } from '$lib/timesheet.mjs';
  import { renderMarkdown } from '$lib/markdown.mjs';
  import { message } from '$lib/workspace';
@@ -16,6 +18,8 @@
  let postponed = new Set<number>();
  let actionError = '';
  let saving = false;
+ let view: 'list' | 'harada' = 'list';
+ let taskHeader: HTMLElement;
  const primaryFilters = ['In Progress', 'Completed'] as const;
  let statusFilter: EnterStatus | 'All' = 'In Progress';
 
@@ -30,6 +34,16 @@
  $: dueDate = task.work?.status !== 'done' ? task.work?.commit.timing?.endDate : undefined;
  $: reviewEntries = workCompletionEntries(task.entries, task.entry.id, task.tree.commits)
   .filter(entry => entry.id !== task.entry.id);
+
+ async function openChartTask(id:number) {
+  if(id===task.entry.id) {taskHeader?.focus(); return;}
+  view='list';
+  statusFilter='All';
+  await tick();
+  const target=document.getElementById('subtask-'+id);
+  target?.focus();
+  target?.scrollIntoView({block:'nearest'});
+ }
 
  function reviewCompletion() {
   postponed = new Set();
@@ -64,7 +78,7 @@
  }
 </script>
 
-<header>
+<header tabindex="-1" bind:this={taskHeader}>
  <h1>{enterName(task.entry)}</h1>
  <div class="row wrap">
   <EnterStatusBadge status={task.entry.status} href={workSetUrl(workspaceId, task.work?.commit.id)} />
@@ -75,6 +89,14 @@
 {#if subtasks.length}
  <section class="subtasks" aria-labelledby="subtasks">
   <h2 id="subtasks">Subtasks</h2>
+  <div class="row wrap" role="group" aria-label="Task view">
+   <button type="button" class="button compact" class:primary={view==='list'} aria-pressed={view==='list'} on:click={() => view='list'}>Tasks</button>
+   <button type="button" class="button compact" class:primary={view==='harada'} aria-pressed={view==='harada'} on:click={() => view='harada'}>Harada chart</button>
+  </div>
+  {#if view==='harada'}
+   <HaradaChart entries={task.entries} rootId={task.entry.id} openEntry={openChartTask} openLabel="Open task notes and photos" />
+  {/if}
+  <div hidden={view==='harada'}>
   <div class="row wrap" role="group" aria-label="Filter subtasks by status">
    {#each filters as status (status)}
     <button type="button" class="button small" class:primary={statusFilter === status} aria-pressed={statusFilter === status} on:click={() => { statusFilter = status; }}>{status}</button>
@@ -82,7 +104,7 @@
   </div>
   {#if !hasMatchingSubtasks}<p class="fine" role="status">No subtasks with this status.</p>{/if}
   {#each subtasks as entry (entry.id)}
-   <article class="panel subtask" hidden={statusFilter !== 'All' && entry.status !== statusFilter}>
+   <article tabindex="-1" id={'subtask-'+entry.id} class="panel subtask" hidden={statusFilter !== 'All' && entry.status !== statusFilter}>
     <div class="row wrap between">
      <h3>{enterName(entry)}</h3>
      <EnterStatusBadge status={entry.status} />
@@ -91,6 +113,7 @@
     <SubtaskPhotos {entry} persist={photo => savePhoto(entry.id, photo)} />
    </article>
   {/each}
+  </div>
  </section>
 {:else}
  <section class="panel" aria-label="Task notes and photos">

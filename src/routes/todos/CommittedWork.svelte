@@ -2,6 +2,9 @@
  import { getContext } from 'svelte';
  import type { Writable } from 'svelte/store';
  import { page } from '$app/stores';
+ import { goto } from '$app/navigation';
+ import HaradaChart from '../enter/HaradaChart.svelte';
+ import {haradaWorkEntries} from '../enter/harada';
  import type { Draft } from '$lib/types';
  import { locationLabel } from '$lib/enter-location.mjs';
  import { washingtonDate } from '$lib/timesheet.mjs';
@@ -69,15 +72,16 @@
   }
  }
 
- function workHref(id:string) {
-  return '/todos/?work='+encodeURIComponent(id);
+ function workHref(id:string, chart=false) {
+  return '/todos/?work='+encodeURIComponent(id)+(chart?'&view=harada':'');
  }
 
- function subtaskHref(id:string, task:number) {
-  return '/todos/task/?'+new URLSearchParams({work:id,task:String(task)});
+ function subtaskHref(id:string, task:number, chart=false) {
+  return '/todos/task/?'+new URLSearchParams({work:id,task:String(task),...(chart?{view:'harada'}:{})});
  }
 
  $: selectedId = $page.url.searchParams.get('work');
+ $: chartView = $page.url.searchParams.get('view') === 'harada';
  $: taskId = $page.url.searchParams.get('task');
  $: selected = workSets.find(work => work.id === selectedId);
  $: focusedTask = selected?.tasks.find(t => String(t.entry.id) === taskId);
@@ -102,7 +106,7 @@
   <nav class="row back" aria-label="Todo navigation">
    <a href="/todos/">← My commitments</a>
    {#if selected && taskId !== null}
-    <a href={workHref(selected.id)}>← {selected.title}</a>
+    <a href={workHref(selected.id,chartView)}>← {selected.title}</a>
    {/if}
   </nav>
  {:else}
@@ -137,7 +141,7 @@
    {@const entry = focusedTask.entry}
    {#key selected.id+'-'+entry.id}
     <article class="project single">
-     <CommitmentTask {entry} workSetHref={workHref(work.id)} anchor={selected.id+'-'+entry.id} {busy} persist={edit=>persist(work,entry.id,edit)}/>
+     <CommitmentTask {entry} workSetHref={workHref(work.id,chartView)} anchor={selected.id+'-'+entry.id} {busy} persist={edit=>persist(work,entry.id,edit)}/>
     </article>
    {/key}
   {:else}
@@ -203,6 +207,8 @@
    {@const work = selected}
    {@const estimate = work.commit.timing?.estimatedMinutes}
    {@const workspace = work.draft.revision.document_id}
+   {@const chartIds = new Set(work.tasks.map(t=>t.entry.id))}
+   {@const chartEntries = haradaWorkEntries(work.visible,work.root.id,chartIds)}
    <article class="project" id={work.id}>
     <div class="projecthead">
      <div>
@@ -227,6 +233,18 @@
       <a class="main" href={storyUrl(workspace,work.commit.id)+'&from=workset'}>{hasStoryDraft(work.commit)?'Edit Story':'Draft Story'}</a>
      </div>
     {/if}
+    <div class="row task-options" role="group" aria-label="Work Set task view">
+     <button type="button" aria-pressed={!chartView} class:main={!chartView} on:click={()=>goto(workHref(work.id))}>Tasks</button>
+     <button type="button" aria-pressed={chartView} class:main={chartView} on:click={()=>goto(workHref(work.id,true))}>Harada chart</button>
+    </div>
+    {#if chartView}
+     <div class="todo-chart">
+      <HaradaChart entries={chartEntries} rootId={work.root.id} includedIds={chartIds} openEntry={id=>{if(chartIds.has(id)) void goto(subtaskHref(work.id,id,true));}} openLabel="Open task" />
+      {#if work.tasks.some(t=>!chartEntries.some(e=>e.id===t.entry.id))}
+       <p>Some committed tasks have moved outside this goal. Open Tasks to find them.</p>
+      {/if}
+     </div>
+    {:else}
     {#if work.tasks.some(t => t.entry.status === 'Completed')}
      <div class="row task-options">
       <button aria-pressed={$view.showCompleted} on:click={()=>$view.showCompleted=!$view.showCompleted}>{$view.showCompleted?'✓ ':''}Display completed tasks</button>
@@ -239,6 +257,7 @@
       </a>
 
      {/each}
+    {/if}
    </article>
   {/if}
  {:else if loading}
@@ -288,7 +307,8 @@
 .todos .search{margin:0;min-width:0;position:relative;display:flex;align-items:center;grid-column:span 1}
 .todos .search svg{position:absolute;left:12px;color:var(--soft)}
 .todos .search input{margin:0;padding-left:35px;height:41px}
-.todos .project{margin-top:14px;background:var(--sheet);border:1px solid var(--edge);border-radius:13px;scroll-margin-top:6rem}
+.todo-chart{padding:0 1rem 1rem;min-width:0}
+ .todos .project{margin-top:14px;background:var(--sheet);border:1px solid var(--edge);border-radius:13px;scroll-margin-top:6rem}
 .todos .projecthead{padding:18px 20px 15px;display:grid;grid-template-columns:1fr auto;gap:14px}
 .todos .projecthead p{color:var(--soft);font-size:13px;line-height:1.55}
 .todos .facts{display:flex;align-items:center;gap:20px}
