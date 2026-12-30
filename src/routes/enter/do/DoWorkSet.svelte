@@ -7,6 +7,7 @@
  import { canDo, currentWorkSets, getBranch, getDoEntries } from '../entry-status';
  import { taskUrl } from '../task/tasks';
  import WorkSet from './WorkSet.svelte';
+ import HaradaChart from '../HaradaChart.svelte';
 
  export let draft: Draft;
  export let tree: WorkspaceTree;
@@ -14,6 +15,7 @@
  export let initialName = '';
 
  let commitError = '';
+ let view: 'tree' | 'harada' = 'tree';
  let committing = false;
  let committed = false;
  let name = initialName;
@@ -87,7 +89,15 @@
   <label>Work set name
    <input form="do-timing" bind:this={nameInput} bind:value={name} required maxlength="160" placeholder="e.g. Prepare the garden for winter" />
   </label>
+  <div class="row wrap" role="group" aria-label="Work Set selection view">
+   <button type="button" class="button compact" class:primary={view==='tree'} aria-pressed={view==='tree'} on:click={() => view='tree'}>Tree</button>
+   <button type="button" class="button compact" class:primary={view==='harada'} aria-pressed={view==='harada'} on:click={() => view='harada'}>Harada chart</button>
+  </div>
+  {#if view==='harada'}
+   <HaradaChart {entries} rootId={selectedId} {checkedIds} toggleEntry={toggleBranch} />
+  {:else}
   <WorkSet entries={displayEntries} workspaceId={draft.revision.document_id} {currentSets} parentId={selected.parentId} {selectedId} {checkedIds} {toggleBranch} />
+  {/if}
  </fieldset>
 {:else}
  <p role="status">Choose an eligible starting Enter in the workspace to continue.</p>

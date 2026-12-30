@@ -9,6 +9,8 @@
  import EnterStatusBadge from './EnterStatusBadge.svelte';
  import { canComplete, canDo, enterStatuses, getBranch, type EnterStatus } from './entry-status';
  import EnterTree from './EnterTree.svelte';
+ import HaradaChart from './HaradaChart.svelte';
+ import {haradaRoot,haradaName} from './harada';
  import { moveDestinations } from './move-entry';
  import type { Draft } from '$lib/types';
  import { ApiError, message } from '$lib/workspace';
@@ -37,16 +39,21 @@
  let tree: HTMLDialogElement;
  let menu: HTMLDetailsElement;
  let expanded = true;
+ let view: 'tree' | 'harada' = 'tree';
+ let chartRoot: number | undefined;
  let editDialog: HTMLDialogElement;
  let editIndex = -1;
  let newEntry: Entry | null = null;
  let addingBaby = false;
+ let addingFromChart = false;
  let interestInput: HTMLInputElement;
  $: activeIndex = entries.findIndex(entry => entry.id === activeId);
  $: trashed = new Set(trashedIds);
  $: trashEntries = entries.filter(entry => trashed.has(entry.id));
  $: visibleEntries = getVisibleEntries(entries, trashed);
  $: visibleIds = new Set(visibleEntries.map(entry => entry.id));
+ $: chartRoots = visibleEntries.filter(entry => entry.parentId === null || !visibleIds.has(entry.parentId));
+ $: if (view === 'harada' && (chartRoot === undefined || !visibleIds.has(chartRoot))) chartRoot = haradaRoot(visibleEntries, activeId) ?? chartRoots[0]?.id;
  $: entriesById = new Map(entries.map(entry => [entry.id, entry]));
  $: workSets = (initialTree.commits ?? []).map(commit => ({
   id: commit.id,
@@ -73,6 +80,16 @@
   expanded = true;
  }
 
+ function openChartEditor(id:number) {
+  selectEntry(id);
+  void openEditor(id);
+ }
+
+ function addChartChild(id:number) {
+  selectEntry(id);
+  void addEntry(id,true,true);
+ }
+
  async function openEditor(id: number) {
   editIndex = entries.findIndex(entry => entry.id === id);
   newEntry = null;
@@ -81,12 +98,13 @@
   interestInput.focus();
  }
 
- async function addEntry(parentId: number | null, asBaby = false) {
+ async function addEntry(parentId: number | null, asBaby = false, fromChart = false) {
   addingBaby = asBaby;
+  addingFromChart = fromChart;
   const id = Math.max(...entries.map(entry => entry.id)) + 1;
   editIndex = -1;
   newEntry = { id, parentId, interest: '', status: 'Active', tags: [], location: '', notes: '' };
-  menu.open = false;
+  if (menu) menu.open = false;
   await tick();
   editDialog.showModal();
   interestInput.focus();
@@ -96,7 +114,7 @@
   if (newEntry) {
    if (!newEntry.interest.trim()) return;
    const entry = { ...newEntry, interest: newEntry.interest.trim() };
-   const position = activeIndex + 1;
+   const position = addingFromChart ? entries.length : activeIndex + 1;
    const added = [...entries.slice(0, position), entry, ...entries.slice(position)];
    entries = reconcileCompletion(added, trashedIds, addingBaby ? entry.parentId : undefined, initialTree.commits);
    selectEntry(entry.id);
@@ -203,7 +221,18 @@
 
  <IdeaTreePhotos bind:this={photoDialog} bind:photos bind:uploading={uploadingPhotos} disabled={navigating} />
 
- <div class="panel inline-tree" hidden={!visibleEntries.length}>
+ {#if visibleEntries.length}
+  <div class="row wrap view-switch" role="group" aria-label="Idea Tree view">
+   <button type="button" class="button compact" class:primary={view==='tree'} aria-pressed={view==='tree'} on:click={() => view='tree'}>Tree</button>
+   <button type="button" class="button compact" class:primary={view==='harada'} aria-pressed={view==='harada'} on:click={() => { chartRoot=haradaRoot(visibleEntries,activeId); view='harada'; }}>Harada chart</button>
+  </div>
+  {#if view==='harada' && chartRoot!==undefined}
+   {#if chartRoots.length>1}<label>Chart goal <select bind:value={chartRoot} on:change={() => {if (chartRoot!==undefined) selectEntry(chartRoot);}}>{#each chartRoots as root (root.id)}<option value={root.id}>{haradaName(root)}</option>{/each}</select></label>{/if}
+   {#key chartRoot}<HaradaChart entries={visibleEntries} rootId={chartRoot} openEntry={openChartEditor} {selectEntry} openLabel="Edit Enter" addChild={addChartChild} />{/key}
+   <p class="fine">The DO button uses the currently selected Enter: {entries[activeIndex] ? haradaName(entries[activeIndex]) : 'None'}. Select a cell to choose an Enter, or switch back to Tree.</p>
+  {/if}
+ {/if}
+ <div class="panel inline-tree" hidden={!visibleEntries.length || view==='harada'}>
   <EnterTree entries={visibleEntries} {activeId} {taskLink} {openEditor} select={selectEntry}>
    {#snippet editEntry()}
      <section class="enter-card" class:collapsed={!expanded} aria-label="Enter details">
@@ -359,7 +388,8 @@
  }
  .workspace-actions p { margin: 0; }
  .workspace-buttons { flex-wrap: wrap; margin-left: auto; }
- .inline-tree, .trash { margin-bottom: 1rem; }
+ .inline-tree, .trash, .view-switch { margin-bottom: 1rem; }
+ .inline-tree[hidden] {display:none;}
 
  .inline-tree :global(ul.enter-tree) { list-style: none; margin: 0; padding: 0; }
  .inline-tree :global(li > ul.enter-tree) {

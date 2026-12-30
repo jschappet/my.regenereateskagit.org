@@ -56,6 +56,29 @@ export function previewApi(){
   timing:{startDate:'',endDate:'',estimatedMinutes:null}}];
  save({doc_type:'enter_workspace', title:'Creek restoration', body_md:'', meta:{},
   details:JSON.stringify({version:1,entries,commits,trashedIds:[],workSetStatuses:true})}, uid(12));
+ // Fictional chart planning example, kept entirely in the local preview API.
+ const garden=[];
+ function gardenEnter(interest,parentId,status='Active') {
+  const id=garden.length+1;
+  garden.push({id,parentId,interest,status,tags:[],location:'',notes:'',photos:[]});
+  return id;
+ }
+ const gardenRoot=gardenEnter('Build a community garden',null);
+ for(const [area,actions] of [
+  ['Site',['Walk site','Map sun','Check access','Mark beds','Check drainage']],
+  ['Soil',['Test soil','Plan beds','Get compost','Mulch paths']],
+  ['Water',['Identify source','Measure flow','Plan irrigation','Check leaks']],
+  ['Crops',['List crops','Save seeds','Plan rotation']],
+  ['People',['Invite neighbors','Share skills','Listen']],
+  ['Tools',['Take inventory','Sharpen tools','Repair tools']],
+  ['Budget',['Estimate costs','Set priorities']],
+  ['Harvest',['Plan picking','Weigh harvest','Tell stories']]
+ ]) {
+  const id=gardenEnter(area,gardenRoot);
+  for(const action of actions) gardenEnter(action,id,action==='Walk site'?'Completed':'Active');
+ }
+ save({doc_type:'enter_workspace',title:'Community garden · Harada preview',body_md:'',meta:{},
+  details:JSON.stringify({version:1,entries:garden,commits:[],trashedIds:[],workSetStatuses:true})},uid(13));
  const work=[{id:uid(900),timestamp:at(-1).slice(0,-1),recorded_at:at(-1).slice(0,-1),notes:'Talked to the community garden about collecting scraps.',quantity_value:0.5,quantity_unit:'hours',from_entity:uid(700),to_entity:uid(2),resource_type:'work',host_id:1,created_by:uid(700),details:{document_id:uid(2),revision_id:docs.get(uid(2)).revision.revision_id}}];
  child(11,'invitation','A little company','## Invitation\n\nWould you like to try a small experiment alongside mine? We can share what we learn over two short conversations.',2);
  const invitations=new Map([[uid(20),{id:uid(20),title:'A small experiment in neighborhood care',body:'Would you like to explore a small question of your own alongside mine?\n\nWe’ll each keep our own experiment and meet twice to share what we learn.',sender_name:'Sam Green',recipient:true,status:'pending',experiment_id:null,following_requested:false}]]);

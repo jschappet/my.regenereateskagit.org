@@ -7,6 +7,8 @@
  import { canComplete, incompleteDescendants } from '../entry-status';
  import {storyUrl} from '../task/tasks';
  import CommitPhoto from './CommitPhoto.svelte';
+ import HaradaChart from '../HaradaChart.svelte';
+ import {haradaWorkEntries} from '../harada';
 
  export let draft: Draft;
  export let tree: WorkspaceTree;
@@ -20,6 +22,7 @@
  let savedCommit = initialCommit.savedAt ? initialCommit : undefined;
  let savedSnapshot = initialCommit.savedAt ? JSON.stringify(initialCommit) : '';
  let saving = false;
+ let view: 'list' | 'harada' = 'list';
  let committing = false;
  let uploads = 0;
  let error = '';
@@ -33,6 +36,12 @@
  $: blockers = pending ? incompleteDescendants(visibleProjectedEntries, pending.entryId) : [];
  $: canMarkDone = !!pending && (pending.status === 'done' || canComplete(visibleProjectedEntries, pending.entryId));
  $: taskResults = commit.results.filter(result => result.entryId !== commit.startingEnterId);
+ $: chartIds = new Set(commit.results.map(result=>result.entryId));
+ $: chartEntries = haradaWorkEntries(visibleProjectedEntries,commit.startingEnterId,chartIds);
+ function openChartDetails(id:number) {
+  const result=commit.results.find(item=>item.entryId===id);
+  if(result && !saving) openDetails(result);
+ }
 
  $: snapshot = JSON.stringify(commit);
  $: dirty = snapshot !== savedSnapshot;
@@ -135,6 +144,13 @@
  </button>
 {/snippet}
 
+<div class="row wrap" role="group" aria-label="Committed Work Set view">
+ <button type="button" class="button compact" class:primary={view==='list'} aria-pressed={view==='list'} on:click={() => view='list'}>Tasks</button>
+ <button type="button" class="button compact" class:primary={view==='harada'} aria-pressed={view==='harada'} on:click={() => view='harada'} disabled={!chartEntries.some(entry=>entry.id===commit.startingEnterId)}>Harada chart</button>
+</div>
+{#if view==='harada'}
+ <HaradaChart entries={chartEntries} rootId={commit.startingEnterId} includedIds={chartIds} openEntry={openChartDetails} openLabel="Open task details" />
+{:else}
 {#if startingResult}
  <section class="panel work-set-summary" aria-labelledby="work-set-heading">
   <h2 id="work-set-heading">Work set summary</h2>
@@ -153,6 +169,7 @@
    {/each}
   </ul>
  </section>
+{/if}
 {/if}
 
 <dialog class="modal" bind:this={dialog} aria-labelledby="completion-heading"
