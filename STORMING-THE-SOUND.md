@@ -52,9 +52,9 @@ Check the preview and file details before choosing **Remove permanently**. Heron
 
 ## Tracing submissions
 
-Deploy Heron first, then the member app. No database migration is needed. In **Manage Content**, open **Event story report** and use **Refresh** to reload the report and review queue. Administrators and reviewers can see the account ID behind an anonymous byline. Keep this screen off the projector.
+Deploy Heron first, then the member app. No database migration is needed. In **Manage Content**, open **Event story report** and use **Refresh** to reload the report and review queue. Administrators and reviewers can see the username behind an anonymous byline. Keep this screen off the projector.
 
-The report shows current submissions, including those approved, deployed, returned for changes or rejected. Each row includes the publication document ID under the title. Heron uses the authenticated owner in `submitted_by` and records `event_id`, `work_set_id`, `source_workspace_id` and `source_workspace_revision_id` in publication metadata. The revision identifies the private workspace snapshot at submission. Reviewers do not need access to that snapshot.
+The report shows current submissions, including those approved, deployed, returned for changes or rejected. The Submitter column shows the account username and author byline. Select a title to read the story in a dialog. Close it with Close or Escape. Document and workspace UUIDs stay hidden. Heron uses the authenticated owner in `submitted_by` and records `event_id`, `work_set_id`, `source_workspace_id` and `source_workspace_revision_id` in publication metadata. The revision identifies the private workspace snapshot at submission. Reviewers do not need access to that snapshot.
 
 - **Recorded** means the stored Event, Work Set and workspace agree with the publication key.
 - **Inferred** means the association comes from the older publication key alone. It cannot establish the historical event occurrence independently.
