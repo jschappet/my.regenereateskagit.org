@@ -119,3 +119,34 @@ test('older attention drafts retain all responses in order',()=>{
  const old='## What have you noticed?\n\nLitter\n\n## Why it matters\n\nWildlife\n\n## Still curious\n\nWho can help?';
  assert.deepEqual(attentionAnswers(old),['Litter','Wildlife','Who can help?']);
 });
+
+import {eventId,eventReport} from '../src/lib/storming-activities.mjs';
+
+test('event report distinguishes recorded, inferred and conflicting links without using bylines',()=>{
+ const docs=activities.map((item,i)=>{
+  const workspace='52c12800-8162-4d00-a814-bb5c6211270'+i;
+  const [commit]=eventTree('River','Birds',null,'2026-12-30',item).commits;
+  assert.equal(commit.eventId,eventId);
+  return {doc_type:'experiment',title:'River',submitted_by:i+1,author:'Anonymous',
+   revision:{document_id:'story-'+i},status:['submitted','approved','rejected'][i],
+   meta:{experiment_id:'raft-story-enter-'+workspace+'-'+item.id,
+    event_id:eventId,source_workspace_id:workspace,work_set_id:item.id}};
+ });
+ docs[1].meta={experiment_id:docs[1].meta.experiment_id};
+ docs[2].meta.work_set_id=activities[0].id;
+ const rows=eventReport([...docs,{...docs[0],status:'draft'},{...docs[0],meta:{experiment_id:'ordinary'}}]);
+ assert.deepEqual(rows.map(row=>row.source),['Recorded','Inferred','Check links']);
+ assert.deepEqual(rows.map(row=>row.user),[1,2,3]);
+ assert.deepEqual(rows.map(row=>row.work),activities.map(item=>item.id));
+ assert.ok(rows.every(row=>!row.duplicate));
+ assert.ok(eventReport([docs[0],{...docs[0],revision:{document_id:'other'}}]).every(row=>row.duplicate));
+});
+
+test('duplicate legacy drafts cannot mask a submitted event story in either order',()=>{
+ const tree=eventTree('River','Birds',null,'2026-12-30');
+ const workspace={doc_type:'enter_workspace',submitted_by:7,details:JSON.stringify(tree),revision:{document_id:'first'}};
+ const copy={doc_type:'experiment',submitted_by:7,status:'submitted',meta:{experiment_id:'raft-story-enter-first-'+activities[0].id}};
+ const docs=[workspace,copy,{...copy,status:'draft'}];
+ assert.equal(activityHistory(docs,7)[0].status,'submitted');
+ assert.deepEqual(activityHistory(docs,7),activityHistory(docs.reverse(),7));
+});

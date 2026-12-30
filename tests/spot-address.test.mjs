@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {locate} from '../src/routes/spot/lookup.mjs';
+import {locate} from '../src/lib/location/lookup.mjs';
 
 test('park address excludes wrong house numbers and out-of-area matches',async t=>{
  const feature=(housenumber,coordinates)=>({properties:{housenumber,street:'Main Street',city:'Burlington'},geometry:{coordinates}});

@@ -4,7 +4,6 @@
  import StreetPicker from './StreetPicker.svelte';
  import {locate} from './lookup.mjs';
 
- export let label:string;
  export let address:string;
  export let point:MapLocation|null;
  type Result={pin:MapLocation,label:string};
@@ -55,11 +54,11 @@
 </script>
 
 <form on:submit|preventDefault={search}>
- <label>{label}
+ <label>Enter an address or intersection
   <input type="text" bind:value={address} on:input={changed} enterkeyhint="search"
    maxlength="180" placeholder="Main St & Fairhaven Ave, Burlington" aria-describedby="lookup-note" />
  </label>
- <p id="lookup-note">Enter a public place only. Photon or Overpass looks it up using OpenStreetMap. Only the approximate area appears on the public map.</p>
+ <p id="lookup-note">Please use a public location. Only the approximate area will appear on the map.</p>
  <button class="button" disabled={!address.trim() || !!pending}>Show on map</button>
 </form>
 <p role="status">{status}</p>
