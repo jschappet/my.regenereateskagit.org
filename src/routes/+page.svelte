@@ -8,9 +8,10 @@
  import PaperStory from './spot/PaperStory.svelte';
  import {goto} from '$app/navigation';
  import SpotStory from './spot/SpotStory.svelte';
- import {activities,activityUrl,activityHistory,repeatId} from '$lib/storming-activities.mjs';
+ import {activities,activityUrl,activityHistory,repeatId,stormingMapEvent} from '$lib/storming-activities.mjs';
  import {shortLink} from './spot/event.mjs';
 
+ const mapEvent = stormingMapEvent;
  let register = !$page.url.searchParams.has('map'), busy = false, sent = false;
  let username = '', email = '', password = '', error = '', copied = false;
  let refresh = 0;
@@ -144,8 +145,8 @@
  {:else if sheet}
   {#key sheet + $session.profile.user?.id}<PaperStory {sheet} user={$session.profile.user!.id} />{/key}
  {:else if map}
-  <div class="row wrap between"><h1>Skagit stories</h1><button class="button" on:click={() => refresh++}>Refresh map</button></div>
-  {#key refresh}<ExperimentMap presentation />{/key}
+  <div class="row wrap between"><h1>{mapEvent.title} stories</h1><button class="button" on:click={() => refresh++}>Refresh map</button></div>
+  {#key refresh}<ExperimentMap presentation {mapEvent} />{/key}
   {#if readId}{#key readId}<MapStory id={readId} />{/key}{/if}
  {:else if choice}
   {#key choice.slug + $session.profile.user?.id + storyId}<SpotStory {submitted} {storyId} user={$session.profile.user!.id} item={choice} />{/key}

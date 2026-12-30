@@ -30,6 +30,12 @@ export const activities = [
  }
 ];
 
+// Only the original event can claim older map records without an Event ID.
+export const stormingMapEvent = {
+ id:eventId, title:'Storming the Sound', activities,
+ legacyStoryTypes:activities.map(item=>item.slug)
+};
+
 // Original workspaces use deterministic version-5 IDs. Only repeats need a URL parameter.
 export function repeatId(value) {
  return typeof value==='string' && /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(value)?value.toLowerCase():'';

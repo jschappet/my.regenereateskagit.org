@@ -114,3 +114,30 @@ test('three story types at the same location keep distinct icons, colors and cou
  const drafts=draftStoryLocations([{...draft('a','enter_workspace'),submitted_by:7,details:JSON.stringify(tree)}],7);
  assert.deepEqual(draftStoryPlaces(drafts).map(pin=>pin.activity.slug),['spot','attention','experience']);
 });
+
+import {communityMapPlaces,mapEventStories} from '../src/lib/experiment-map.mjs';
+import {stormingMapEvent} from '../src/lib/storming-activities.mjs';
+
+test('the presentation map filters before grouping, including legacy activity pins',()=>{
+ const legacy=stormingMapEvent.activities.map(item=>({...point,id:item.slug,story_type:item.slug}));
+ const records=[...legacy,
+  {...point,id:'new',event_id:stormingMapEvent.id,story_type:'spot'},
+  {...point,id:'unrelated',story_type:null},
+  {...point,id:'different-event',event_id:'next',story_type:'spot',is_mine:true},
+ ];
+ const places=communityMapPlaces(records,[],stormingMapEvent);
+ assert.equal(places.length,3);
+ assert.deepEqual(places.flatMap(p=>p.stories.map(s=>s.id)).sort(),['attention','experience','new','spot']);
+ assert.equal(communityMapPlaces(records).flatMap(p=>p.stories).length,records.length);
+});
+
+test('future events use their own IDs even when prompts overlap or have no icon',()=>{
+ const event={id:'next',title:'Next event'};
+ const records=[{...point,id:'legacy',story_type:'spot',event_id:null},
+  {...point,id:'shared',event_id:'next',story_type:'spot'},
+  {...point,id:'new-type',event_id:'next'},
+  {...point,id:'unrelated',event_id:'another'}];
+ assert.deepEqual(mapEventStories(records,event).map(r=>r.id),['shared','new-type']);
+ assert.equal(communityMapPlaces(records,[],event)[0].stories.length,2);
+ assert.deepEqual(mapEventStories(records,{id:'unknown'}),[]);
+});

@@ -227,6 +227,7 @@ export function previewApi(){
   if(url.pathname==='/api/member/experiment-map')return respond([...docs.values()]
    .filter(d=>d.status==='approved'&&d.meta?.journey_version===1)
    .map(d=>({id:d.revision.document_id,title:d.title,latitude:d.meta.latitude,longitude:d.meta.longitude,
+    event_id:d.meta.event_id??null,
     story_type:activities.find(item=>d.meta.experiment_id?.endsWith('-'+item.id))?.slug,
     image_url:markdownImages(d.meta.story_markdown??'')[0]?.url??null,
     location_precision:d.meta.location_precision,is_mine:d.submitted_by===previewUser,
