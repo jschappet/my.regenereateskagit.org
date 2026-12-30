@@ -22,7 +22,8 @@
  let selected: Draft | null = null;
  let reviewHeading: HTMLHeadingElement;
  let returnFocus: HTMLElement;
- let loading = false, resolving = false, approving = false;
+ let loading = false, resolving = false;
+ let decision: 'approve' | 'reject' | null = null;
  let error = '', reviewError = '', label = '';
  let latitude: number | undefined, longitude: number | undefined;
  let candidates: PublicLocation[] = [];
@@ -35,7 +36,7 @@
  $: approximate = request?.precision === 'area';
  $: areaLabel = approximate ? [request.city, request.state].filter(Boolean).join(', ') : '';
  $: valid = (approximate || label.trim()) && validPoint({latitude, longitude});
- $: busy = resolving || approving;
+ $: busy = resolving || decision !== null;
  $: privateLabel = request ? [
   request.kind === 'intersection' ? request.street + ' & ' + request.crossStreet : request.address,
   request.city, request.state
@@ -140,22 +141,25 @@
   }
  }
 
- async function approve() {
-  if (!selected || busy || (request && !valid)) return;
-  approving = true;
+ async function review(action: 'approve' | 'reject') {
+  if (!selected || busy || (action === 'approve' && request && !valid)) return;
+  if (action === 'reject' && !window.confirm('Reject “' + selected.title + '”? The author will keep their copy. This submission will leave the review queue.')) return;
+  decision = action;
   reviewError = '';
   try {
-   await api.call('content_approve', {id: selected.id}, request ? {
+   if (action === 'reject') {
+    await api.call('content_reject', {id: selected.id}, {});
+   } else await api.call('content_approve', {id: selected.id}, request ? {
     story_location: {label: approximate ? areaLabel : label.trim(), latitude, longitude}
    } : {});
    drafts = drafts.filter(draft => draft.id !== selected?.id);
    await close();
-   notify('Story approved.');
+   notify(action === 'reject' ? 'Story rejected.' : 'Story approved.');
    await load();
   } catch (cause) {
    reviewError = message(cause);
   } finally {
-   approving = false;
+   decision = null;
   }
  }
 
@@ -229,7 +233,7 @@
      <p>Public location · {selected.meta.location} ({selected.meta.latitude}, {selected.meta.longitude})</p>
      <a class="text-link" href={'https://www.openstreetmap.org/?mlat='+selected.meta.latitude+'&mlon='+selected.meta.longitude} target="_blank" rel="noopener noreferrer">Check the marker on OpenStreetMap</a>
     {/if}
-    <form on:submit|preventDefault={approve}>
+    <form on:submit|preventDefault={() => review('approve')}>
      {#if request}
       <section class="request" aria-label="Private location request">
        <h3>Private location request</h3>
@@ -301,9 +305,14 @@
       </fieldset>
      {/if}
      {#if reviewError}<p class="alert" role="alert">{reviewError}</p>{/if}
-     <button class="button primary approve" disabled={busy || (!!request && !valid)}>
-      {approving ? 'Approving…' : request ? 'Approve story and location' : 'Approve story'}
-     </button>
+     <div class="row wrap review-actions">
+      <button type="submit" class="button primary" disabled={busy || (!!request && !valid)}>
+       {decision === 'approve' ? 'Approving…' : request ? 'Approve story and location' : 'Approve story'}
+      </button>
+      <button type="button" class="button reject" disabled={busy} on:click={() => review('reject')}>
+       {decision === 'reject' ? 'Rejecting…' : 'Reject story'}
+      </button>
+     </div>
     </form>
    </section>
   {/if}
@@ -327,7 +336,8 @@
  .story .invitation-body { margin-top: 1rem; overflow-wrap: anywhere; }
  .story .invitation-body :global(img) { max-width: 100%; height: auto; }
  .request { background: #f0f3e8; padding: 1rem; border-radius: 7px; margin: 1rem 0; overflow-wrap: anywhere; }
- .matches, .map-link, .approve { margin-top: .9rem; }
+ .reject { color: #902921; border-color: currentColor; background: white; }
+ .matches, .map-link, .review-actions { margin-top: .9rem; }
  .matches .button { white-space: normal; text-align: left; }
  legend { font-weight: 650; }
  @media (max-width: 760px) { .review-layout { grid-template-columns: minmax(0, 1fr); } }

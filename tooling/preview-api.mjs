@@ -73,7 +73,7 @@ export function previewApi(){
  function graph(){const all=[...docs.values()];const edges=[],references=[];for(const doc of all)for(const link of doc.meta?.links||[])for(const target of link.targets){references.push({source:doc.revision.document_id,relation:link.relation,target});if(docs.has(target.document_id))edges.push({id:doc.revision.document_id+target.document_id+link.relation,from:doc.revision.document_id,to:target.document_id,relation:link.relation,source_revision_id:doc.revision.revision_id});}return {nodes:all.map(d=>({id:d.revision.document_id,title:d.title,node_type:d.doc_type,revision_id:d.revision.revision_id})),edges,references,work};}
  publicRoutes.push(['onboarding_defaults','GET','/api/auth/onboarding/defaults'],['register_new_user','POST','/api/auth/register']);
  memberRoutes.push(['experiment_workspace_ready','GET','/api/drafts/experiment-workspace'],
-  ['content_submit','POST','/api/drafts/{id}/submit'],['content_approve','POST','/api/drafts/{id}/approve'],
+  ['content_submit','POST','/api/drafts/{id}/submit'],['content_approve','POST','/api/drafts/{id}/approve'],['content_reject','POST','/api/drafts/{id}/reject'],
   ['member_experiment_map','GET','/api/member/experiment-map']);
  return {name:'raft-local-preview-api',apply:'serve',configureServer(server){server.middlewares.use(async(req,res,next)=>{
   if(!req.url?.startsWith('/api/'))return next();const url=new URL(req.url,'http://localhost');const chunks=[];
@@ -232,19 +232,20 @@ export function previewApi(){
     image_url:markdownImages(d.meta.story_markdown??'')[0]?.url??null,
     location_precision:d.meta.location_precision,is_mine:d.submitted_by===previewUser,
     story_key:d.submitted_by===previewUser?d.meta.experiment_id:null})));
-  const transition=url.pathname.match(/^\/api\/drafts\/(\d+)\/(submit|approve)$/);
+  const transition=url.pathname.match(/^\/api\/drafts\/(\d+)\/(submit|approve|reject)$/);
   if(transition){
    const id=rowToDocument.get(Number(transition[1])),doc=docs.get(id);
-   const approval=transition[2]==='approve';
+   const approval=transition[2]==='approve', rejection=transition[2]==='reject';
    if(!doc||doc.id!==Number(transition[1]))return respond({message:'Stale draft'},409);
-   if(approval ? previewUser!==7||doc.status!=='submitted' : !['draft','changes_requested'].includes(doc.status))
+   if(rejection && (doc.doc_type!=='experiment'||doc.meta?.journey_version!==1))return respond({message:'Only stories can be rejected.'},400);
+   if(approval || rejection ? previewUser!==7||doc.status!=='submitted' : !['draft','changes_requested'].includes(doc.status))
     return respond({message:'Review action unavailable'},403);
    const meta={...doc.meta};
    if(approval&&meta.private_story_location){
     if(!body.story_location)return respond({message:'Confirm the public location.'},400);
     Object.assign(meta,body.story_location,{location:body.story_location.label,location_precision:meta.private_story_location.precision});
    }
-   return respond(save({...doc,meta,status:approval?'approved':'submitted'},id,doc));
+   return respond(save({...doc,meta,status:approval?'approved':rejection?'rejected':'submitted'},id,doc));
   }
   if(url.pathname==='/api/drafts/list')return respond({drafts:[...docs.values()].reverse(),meta:{total:docs.size}});
   if(url.pathname==='/api/drafts/graph')return respond(graph());
