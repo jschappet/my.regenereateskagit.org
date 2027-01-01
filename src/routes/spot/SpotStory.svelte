@@ -243,11 +243,17 @@
    <p>{item.prompt}</p>
    <input hidden type="file" accept={photoTypes.join(',')} bind:this={picker} on:change={addPhoto} />
    <button type="button" class="button" disabled={uploading} on:click={()=>picker.click()}>{uploading?'Uploading…':'Add Photo'}</button>
+   <p class="fine">Please be patient. Large photos can take a little longer to upload.</p>
    <p class="fine">Optional · {photoHint}. Anyone with the photo link can view it.</p>
    {#if photoError}<p class="alert" role="alert">{photoError}</p>{/if}
    {#each photos as photo,i}
     <img class="spot-photo" src={photo.url} alt={photo.description} />
-    <button type="button" class="text-button" on:click={()=>photos=photos.filter((_,index)=>index!==i)}>Remove from story</button>
+    <button type="button" class="text-button delete-photo" aria-label={'Delete this photo, photo '+(i+1)} on:click={()=>photos=photos.filter((_,index)=>index!==i)}>
+     <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/>
+     </svg>
+     Delete this photo
+    </button>
    {/each}
   {/if}
   {#if place && step===nameStep}
@@ -369,6 +375,7 @@
  #spot-data-heading {margin-top:1.25rem}
  .anonymous {display:flex;align-items:center;gap:.6rem;min-height:44px}
  .anonymous input {width:1.25rem;height:1.25rem;margin:0}
+ .delete-photo {display:inline-flex;align-items:center;gap:.4rem;min-height:44px;color:#902921}
  .spot-photo {display:block;width:100%;max-height:32dvh;object-fit:contain;margin:.7rem 0;border-radius:.8rem}
  ul {padding-left:1.35rem;line-height:1.55}
  .story {white-space:pre-wrap;max-height:32dvh;overflow:auto;padding:.75rem 0;border-block:1px solid var(--line)}
